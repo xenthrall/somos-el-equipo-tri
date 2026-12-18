@@ -218,6 +218,17 @@ body {
   transform: translateY(-1px);
 }
 
+.btn-svg {
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f5ff;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+.btn-svg:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.3);
+  transform: translateY(-1px);
+}
+
 .btn-ghost {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-main);
@@ -260,6 +271,47 @@ body {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  color: var(--gold-bright);
+}
+
+.top-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.layout-toggle {
+  display: inline-flex;
+  background: rgba(14, 13, 44, 0.88);
+  border: 1px solid rgba(235, 208, 130, 0.3);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.toggle-pill:hover {
+  color: var(--text-main);
+}
+
+.toggle-pill.active {
+  background: rgba(235, 208, 130, 0.22);
   color: var(--gold-bright);
 }
 

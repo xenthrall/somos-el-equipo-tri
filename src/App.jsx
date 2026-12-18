@@ -1,19 +1,30 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
-import { Download, Images, Link2, Shuffle, Sparkles, UserRound } from "lucide-react";
+import {
+  Download,
+  FileCode2,
+  Images,
+  LayoutGrid,
+  Link2,
+  Rows3,
+  Shuffle,
+  Sparkles,
+  UserRound,
+} from "lucide-react";
 import PHOTO_LIST from "virtual:tri-photos";
 import bgPixelUrl from "./assets/bg-navidad-pixel.jpg";
 import { TriLogo } from "./components/TriLogo";
 import { PhotoPickerModal } from "./components/PhotoPickerModal";
 import {
+  LAYOUTS,
   MAX_POLAROIDS,
-  POSTER_HEIGHT,
-  POSTER_WIDTH,
   encodeAssetPath,
+  getLayoutConfig,
   loadImageElement,
   loadTriLogoImage,
   renderPoster,
 } from "./utils/posterRenderer";
+import { buildStandaloneSvg } from "./utils/svgExporter";
 
 function sanitizeFilename(name) {
   return (
@@ -54,11 +65,13 @@ export default function App() {
   const [step, setStep] = useState(initialQueryName ? "card" : "welcome");
   const [nameInput, setNameInput] = useState(initialQueryName);
   const [name, setName] = useState(initialQueryName);
+  const [layoutId, setLayoutId] = useState("grid3x2");
   const [formError, setFormError] = useState("");
   const [allPhotos, setAllPhotos] = useState([]);
   const [selectedIndices, setSelectedIndices] = useState([]);
   const [assetsReady, setAssetsReady] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [exportingSvg, setExportingSvg] = useState(false);
   const [toast, setToast] = useState("");
 
   const canvasRef = useRef(null);
@@ -67,10 +80,12 @@ export default function App() {
   const hitboxesRef = useRef([]);
   const toastTimerRef = useRef(null);
 
+  const activeLayout = useMemo(() => getLayoutConfig(layoutId), [layoutId]);
+
   const showToast = useCallback((message) => {
     setToast(message);
     clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(""), 2600);
+    toastTimerRef.current = setTimeout(() => setToast(""), 2800);
   }, []);
 
   // Load pixel-art background, Tri SVG logo, fonts, and all photos from fotos/
@@ -121,7 +136,7 @@ export default function App() {
     }
   }, [name, step]);
 
-  // Render poster whenever name, photos, or assets update
+  // Render Ultra-HD poster whenever name, photos, layout, or assets update
   useEffect(() => {
     if (step !== "card" || !canvasRef.current || !assetsReady) return;
     hitboxesRef.current = renderPoster(canvasRef.current, {
@@ -129,8 +144,9 @@ export default function App() {
       photos: selectedPhotos,
       bgImage: bgImageRef.current,
       logoImage: logoImageRef.current,
+      layoutId,
     });
-  }, [step, name, selectedPhotos, assetsReady]);
+  }, [step, name, selectedPhotos, assetsReady, layoutId]);
 
   const handleSubmitName = (e) => {
     e.preventDefault();
@@ -154,8 +170,8 @@ export default function App() {
   const handleCanvasClick = (e) => {
     if (allPhotos.length <= MAX_POLAROIDS || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) * POSTER_WIDTH) / rect.width;
-    const y = ((e.clientY - rect.top) * POSTER_HEIGHT) / rect.height;
+    const x = ((e.clientX - rect.left) * activeLayout.width) / rect.width;
+    const y = ((e.clientY - rect.top) * activeLayout.height) / rect.height;
 
     const hit = hitboxesRef.current.find(
       (box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
@@ -178,19 +194,45 @@ export default function App() {
     showToast("Foto cambiada ✨");
   };
 
-  const handleDownload = () => {
+  const handleDownloadPng = () => {
     if (!canvasRef.current) return;
     renderPoster(canvasRef.current, {
       name,
       photos: selectedPhotos,
       bgImage: bgImageRef.current,
       logoImage: logoImageRef.current,
+      layoutId,
     });
     const link = document.createElement("a");
     link.download = `tri-navidad-2026-${sanitizeFilename(name)}.png`;
     link.href = canvasRef.current.toDataURL("image/png");
     link.click();
-    showToast("¡Recuerdo descargado en alta calidad! 🎄");
+    showToast("¡PNG Ultra-HD descargado! 🎄");
+  };
+
+  const handleDownloadSvg = () => {
+    if (exportingSvg) return;
+    setExportingSvg(true);
+    setTimeout(() => {
+      try {
+        const svgMarkup = buildStandaloneSvg({
+          name,
+          photos: selectedPhotos,
+          bgImage: bgImageRef.current,
+          layoutId,
+        });
+        const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.download = `tri-navidad-2026-${sanitizeFilename(name)}.svg`;
+        link.href = url;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showToast("¡SVG vectorial descargado! ✨");
+      } finally {
+        setExportingSvg(false);
+      }
+    }, 20);
   };
 
   const handleShare = async () => {
@@ -260,19 +302,40 @@ export default function App() {
               <span>Tri Conectados · Navidad 2026</span>
             </div>
 
-            <div className="top-bar-edit">
-              <UserRound className="edit-icon" size={16} />
-              <label htmlFor="live-name-input" className="sr-only">
-                Editar nombre
-              </label>
-              <input
-                id="live-name-input"
-                type="text"
-                maxLength={40}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Tu nombre..."
-              />
+            <div className="top-bar-controls">
+              <div className="layout-toggle" role="group" aria-label="Diseño de fotos">
+                <button
+                  type="button"
+                  className={`toggle-pill ${layoutId === "grid3x2" ? "active" : ""}`}
+                  onClick={() => setLayoutId("grid3x2")}
+                >
+                  <LayoutGrid size={15} />
+                  <span>{LAYOUTS.grid3x2.label}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`toggle-pill ${layoutId === "strip6x1" ? "active" : ""}`}
+                  onClick={() => setLayoutId("strip6x1")}
+                >
+                  <Rows3 size={15} />
+                  <span>{LAYOUTS.strip6x1.label}</span>
+                </button>
+              </div>
+
+              <div className="top-bar-edit">
+                <UserRound className="edit-icon" size={16} />
+                <label htmlFor="live-name-input" className="sr-only">
+                  Editar nombre
+                </label>
+                <input
+                  id="live-name-input"
+                  type="text"
+                  maxLength={40}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Tu nombre..."
+                />
+              </div>
             </div>
           </header>
 
@@ -280,8 +343,8 @@ export default function App() {
             <div className="canvas-frame">
               <canvas
                 ref={canvasRef}
-                width={POSTER_WIDTH}
-                height={POSTER_HEIGHT}
+                width={activeLayout.width}
+                height={activeLayout.height}
                 onClick={handleCanvasClick}
                 className={hasExtraPhotos ? "interactive" : ""}
                 aria-label="Tarjeta personalizada Tri Conectados Navidad 2026"
@@ -296,9 +359,19 @@ export default function App() {
           </section>
 
           <section className="actions-bar">
-            <button type="button" className="btn btn-primary" onClick={handleDownload}>
+            <button type="button" className="btn btn-primary" onClick={handleDownloadPng}>
               <Download size={18} />
-              <span>Descargar imagen (HD)</span>
+              <span>Descargar PNG (Ultra-HD)</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-svg"
+              onClick={handleDownloadSvg}
+              disabled={exportingSvg}
+            >
+              <FileCode2 size={18} />
+              <span>{exportingSvg ? "Generando SVG..." : "Descargar SVG (Vector)"}</span>
             </button>
 
             {hasExtraPhotos && (

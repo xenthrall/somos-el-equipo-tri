@@ -1,10 +1,43 @@
-export const POSTER_WIDTH = 1600;
-export const POSTER_HEIGHT = 1260;
+export const POSTER_WIDTH = 2400;
 export const MAX_POLAROIDS = 6;
 export const PHRASE = "Cuando nos unimos, todo es posible <3";
 
-const LETTER_COLORS = ["#c084fc", "#38bdf8", "#f472b6", "#facc15", "#4ade80"];
-const POLAROID_ANGLES = [-0.046, 0.033, -0.026, 0.036, -0.037, 0.028];
+export const LETTER_COLORS = ["#c084fc", "#38bdf8", "#f472b6", "#facc15", "#4ade80"];
+
+export const TEAM_VALUES = [
+  { text: "Solidaridad", color: "#f472b6", x: 440 },
+  { text: "Unión", color: "#4ade80", x: 935 },
+  { text: "Talento", color: "#c084fc", x: 1465 },
+  { text: "Alegría", color: "#facc15", x: 1960 },
+];
+
+export const LAYOUTS = {
+  grid3x2: {
+    id: "grid3x2",
+    label: "3×2 Grande (HD)",
+    width: 2400,
+    height: 2240,
+    polaroidsStartY: 1035,
+    bottomSectionY: 1895,
+    footerY: 2135,
+  },
+  strip6x1: {
+    id: "strip6x1",
+    label: "6×1 Clásico",
+    width: 2400,
+    height: 1920,
+    polaroidsStartY: 1035,
+    bottomSectionY: 1560,
+    footerY: 1810,
+  },
+};
+
+const ANGLES_6X1 = [-0.042, 0.03, -0.024, 0.032, -0.034, 0.026];
+const ANGLES_3X2 = [-0.022, 0.014, -0.018, 0.018, -0.015, 0.022];
+
+export function getLayoutConfig(layoutId) {
+  return LAYOUTS[layoutId] || LAYOUTS.grid3x2;
+}
 
 export function encodeAssetPath(src) {
   return src
@@ -39,6 +72,77 @@ export function loadTriLogoImage() {
   return loadImageElement("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
 }
 
+/**
+ * Computes the polaroid slots geometry shared between Canvas renderer and SVG exporter.
+ */
+export function computePolaroidSlots(count, layoutId) {
+  const safeCount = Math.max(1, count);
+  if (layoutId === "grid3x2") {
+    const cols = Math.min(3, safeCount);
+    const rows = Math.ceil(safeCount / 3);
+    const frameW = 668;
+    const frameH = 382;
+    const gapX = 34;
+    const gapY = 30;
+    const startY = 1045;
+    const slots = [];
+
+    for (let i = 0; i < safeCount; i++) {
+      const row = Math.floor(i / 3);
+      const col = i % 3;
+      const itemsInRow = row === rows - 1 ? safeCount - row * 3 : cols;
+      const rowW = itemsInRow * frameW + (itemsInRow - 1) * gapX;
+      const startX = (POSTER_WIDTH - rowW) / 2;
+      const centerX = startX + col * (frameW + gapX) + frameW / 2;
+      const centerY = startY + row * (frameH + gapY) + frameH / 2;
+
+      slots.push({
+        slot: i,
+        centerX,
+        centerY,
+        frameW,
+        frameH,
+        padSide: 14,
+        padTop: 14,
+        padBottom: 32,
+        angle: ANGLES_3X2[i % ANGLES_3X2.length],
+        x: centerX - frameW / 2,
+        y: centerY - frameH / 2,
+        w: frameW,
+        h: frameH,
+      });
+    }
+    return slots;
+  }
+
+  // 6x1 Clásico (taller 3:4-friendly polaroids at Ultra-HD 2400px width)
+  const frameW = 344;
+  const frameH = 408;
+  const gap = 22;
+  const totalW = safeCount * frameW + (safeCount - 1) * gap;
+  const startX = (POSTER_WIDTH - totalW) / 2;
+  const centerY = 1255;
+
+  return Array.from({ length: safeCount }, (_, i) => {
+    const centerX = startX + i * (frameW + gap) + frameW / 2;
+    return {
+      slot: i,
+      centerX,
+      centerY,
+      frameW,
+      frameH,
+      padSide: 14,
+      padTop: 14,
+      padBottom: 34,
+      angle: ANGLES_6X1[i % ANGLES_6X1.length],
+      x: centerX - frameW / 2,
+      y: centerY - frameH / 2,
+      w: frameW,
+      h: frameH,
+    };
+  });
+}
+
 function drawFourPointStar(ctx, cx, cy, outerR, innerR, color) {
   ctx.save();
   ctx.fillStyle = color;
@@ -56,21 +160,68 @@ function drawFourPointStar(ctx, cx, cy, outerR, innerR, color) {
   ctx.restore();
 }
 
-function drawCoverImage(ctx, img, x, y, w, h, verticalBias = 0.35) {
-  const imgRatio = img.naturalWidth / img.naturalHeight;
+/**
+ * Progressive multi-step downscaling to avoid single-pass Canvas aliasing
+ * when shrinking 4000px+ photos down to polaroid size.
+ */
+function drawCrispCoverImage(ctx, img, x, y, w, h, verticalBias = 0.6) {
+  const imgW = img.naturalWidth || img.width;
+  const imgH = img.naturalHeight || img.height;
+  if (!imgW || !imgH) return;
+
+  const imgRatio = imgW / imgH;
   const boxRatio = w / h;
   let sx = 0;
   let sy = 0;
-  let sw = img.naturalWidth;
-  let sh = img.naturalHeight;
+  let sw = imgW;
+  let sh = imgH;
 
   if (imgRatio > boxRatio) {
-    sw = img.naturalHeight * boxRatio;
-    sx = (img.naturalWidth - sw) / 2;
+    sw = imgH * boxRatio;
+    sx = (imgW - sw) / 2;
   } else {
-    sh = img.naturalWidth / boxRatio;
-    sy = (img.naturalHeight - sh) * verticalBias;
+    sh = imgW / boxRatio;
+    sy = (imgH - sh) * verticalBias;
   }
+
+  // If downscaling by more than 2x, step down progressively by 0.5x per pass
+  if (sw > w * 2 && sh > h * 2) {
+    let curW = Math.round(sw);
+    let curH = Math.round(sh);
+    let srcCanvas = document.createElement("canvas");
+    srcCanvas.width = Math.max(Math.round(w * 2), Math.round(curW * 0.5));
+    srcCanvas.height = Math.max(Math.round(h * 2), Math.round(curH * 0.5));
+    let sctx = srcCanvas.getContext("2d");
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = "high";
+    sctx.drawImage(img, sx, sy, sw, sh, 0, 0, srcCanvas.width, srcCanvas.height);
+
+    curW = srcCanvas.width;
+    curH = srcCanvas.height;
+
+    while (curW > w * 2 && curH > h * 2) {
+      const nextW = Math.max(Math.round(w), Math.round(curW * 0.5));
+      const nextH = Math.max(Math.round(h), Math.round(curH * 0.5));
+      const nextCanvas = document.createElement("canvas");
+      nextCanvas.width = nextW;
+      nextCanvas.height = nextH;
+      const nctx = nextCanvas.getContext("2d");
+      nctx.imageSmoothingEnabled = true;
+      nctx.imageSmoothingQuality = "high";
+      nctx.drawImage(srcCanvas, 0, 0, curW, curH, 0, 0, nextW, nextH);
+      srcCanvas = nextCanvas;
+      curW = nextW;
+      curH = nextH;
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(srcCanvas, 0, 0, curW, curH, x, y, w, h);
+    return;
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
@@ -87,63 +238,54 @@ function drawSpacedText(ctx, text, centerX, y, letterSpacing) {
   }
 }
 
-function drawBackground(ctx, bgImage) {
+function drawBackground(ctx, bgImage, height) {
   if (bgImage) {
-    drawCoverImage(ctx, bgImage, 0, 0, POSTER_WIDTH, POSTER_HEIGHT, 0.5);
+    drawCrispCoverImage(ctx, bgImage, 0, 0, POSTER_WIDTH, height, 0.5);
   } else {
-    const fallback = ctx.createLinearGradient(0, 0, 0, POSTER_HEIGHT);
+    const fallback = ctx.createLinearGradient(0, 0, 0, height);
     fallback.addColorStop(0, "#0b0b29");
     fallback.addColorStop(0.5, "#171447");
     fallback.addColorStop(1, "#121036");
     ctx.fillStyle = fallback;
-    ctx.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
+    ctx.fillRect(0, 0, POSTER_WIDTH, height);
   }
 
-  // Atmospheric indigo veil so foreground typography & polaroids remain crisp
-  const veil = ctx.createLinearGradient(0, 0, 0, POSTER_HEIGHT);
+  const veil = ctx.createLinearGradient(0, 0, 0, height);
   veil.addColorStop(0, "rgba(11, 10, 38, 0.42)");
   veil.addColorStop(0.45, "rgba(18, 15, 56, 0.52)");
-  veil.addColorStop(0.75, "rgba(18, 15, 56, 0.48)");
-  veil.addColorStop(1, "rgba(10, 9, 34, 0.72)");
+  veil.addColorStop(0.76, "rgba(18, 15, 56, 0.48)");
+  veil.addColorStop(1, "rgba(10, 9, 34, 0.74)");
   ctx.fillStyle = veil;
-  ctx.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
+  ctx.fillRect(0, 0, POSTER_WIDTH, height);
 
-  // Soft center radial glow
-  const glow = ctx.createRadialGradient(
-    POSTER_WIDTH / 2,
-    430,
-    60,
-    POSTER_WIDTH / 2,
-    430,
-    620
-  );
+  const glow = ctx.createRadialGradient(POSTER_WIDTH / 2, 640, 90, POSTER_WIDTH / 2, 640, 920);
   glow.addColorStop(0, "rgba(106, 78, 198, 0.16)");
   glow.addColorStop(1, "rgba(16, 14, 48, 0)");
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
+  ctx.fillRect(0, 0, POSTER_WIDTH, height);
 }
 
-function drawGoldenFrame(ctx) {
-  const outer = 32;
-  const inner = 42;
+function drawGoldenFrame(ctx, height) {
+  const outer = 48;
+  const inner = 62;
 
   ctx.save();
   ctx.strokeStyle = "rgba(235, 208, 130, 0.85)";
-  ctx.lineWidth = 2.4;
-  ctx.strokeRect(outer, outer, POSTER_WIDTH - outer * 2, POSTER_HEIGHT - outer * 2);
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(outer, outer, POSTER_WIDTH - outer * 2, height - outer * 2);
 
   ctx.strokeStyle = "rgba(235, 208, 130, 0.36)";
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(inner, inner, POSTER_WIDTH - inner * 2, POSTER_HEIGHT - inner * 2);
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(inner, inner, POSTER_WIDTH - inner * 2, height - inner * 2);
 
   const corners = [
     [outer, outer],
     [POSTER_WIDTH - outer, outer],
-    [outer, POSTER_HEIGHT - outer],
-    [POSTER_WIDTH - outer, POSTER_HEIGHT - outer],
+    [outer, height - outer],
+    [POSTER_WIDTH - outer, height - outer],
   ];
   for (const [cx, cy] of corners) {
-    drawFourPointStar(ctx, cx, cy, 15, 4, "#f7e2a0");
+    drawFourPointStar(ctx, cx, cy, 22, 6, "#f7e2a0");
   }
   ctx.restore();
 }
@@ -152,15 +294,15 @@ function drawHeaderAndName(ctx, name, logoImage) {
   const cx = POSTER_WIDTH / 2;
 
   // White rounded Tri badge
-  const logoW = 162;
-  const logoH = 140;
+  const logoW = 240;
+  const logoH = 208;
   const logoX = cx - logoW / 2;
-  const logoY = 64;
+  const logoY = 96;
 
   ctx.save();
   ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowBlur = 26;
-  ctx.shadowOffsetY = 9;
+  ctx.shadowBlur = 38;
+  ctx.shadowOffsetY = 14;
   if (logoImage) {
     ctx.drawImage(logoImage, logoX, logoY, logoW, logoH);
   } else {
@@ -172,37 +314,37 @@ function drawHeaderAndName(ctx, name, logoImage) {
   // TRI CONECTADOS ✦ NAVIDAD 2026
   ctx.save();
   ctx.textBaseline = "middle";
-  ctx.font = '700 24px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '700 35px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#f4ead4";
   ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-  ctx.shadowBlur = 8;
+  ctx.shadowBlur = 12;
   ctx.textAlign = "right";
-  ctx.fillText("T R I   C O N E C T A D O S", cx - 30, 242);
+  ctx.fillText("T R I   C O N E C T A D O S", cx - 44, 362);
   ctx.textAlign = "left";
-  ctx.fillText("N A V I D A D   2 0 2 6", cx + 30, 242);
+  ctx.fillText("N A V I D A D   2 0 2 6", cx + 44, 362);
   ctx.shadowBlur = 0;
-  drawFourPointStar(ctx, cx, 241, 11.5, 3.2, "#f2d684");
+  drawFourPointStar(ctx, cx, 360, 17, 4.8, "#f2d684");
   ctx.restore();
 
   // "El poder de estar unidos"
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = 'italic 700 78px "Playfair Display", Georgia, serif';
+  ctx.font = 'italic 700 116px "Playfair Display", Georgia, serif';
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowBlur = 18;
-  ctx.fillText("El poder de estar unidos", cx, 316);
+  ctx.shadowBlur = 26;
+  ctx.fillText("El poder de estar unidos", cx, 472);
   ctx.restore();
 
   // "RECONOCIMIENTO A LA SOLIDARIDAD"
   ctx.save();
   ctx.textBaseline = "middle";
-  ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '700 33px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#ebdcb9";
   ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowBlur = 8;
-  drawSpacedText(ctx, "RECONOCIMIENTO A LA SOLIDARIDAD", cx, 384, 3.2);
+  ctx.shadowBlur = 12;
+  drawSpacedText(ctx, "RECONOCIMIENTO A LA SOLIDARIDAD", cx, 574, 4.8);
   ctx.restore();
 
   // Dynamic Teammate Name (auto-scales smoothly)
@@ -210,16 +352,16 @@ function drawHeaderAndName(ctx, name, logoImage) {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  let fontSize = 84;
+  let fontSize = 126;
   ctx.font = `700 ${fontSize}px "Playfair Display", Georgia, serif`;
-  while (ctx.measureText(displayName).width > POSTER_WIDTH - 220 && fontSize > 42) {
-    fontSize -= 2;
+  while (ctx.measureText(displayName).width > POSTER_WIDTH - 320 && fontSize > 64) {
+    fontSize -= 3;
     ctx.font = `700 ${fontSize}px "Playfair Display", Georgia, serif`;
   }
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(255, 255, 255, 0.25)";
-  ctx.shadowBlur = 24;
-  ctx.fillText(displayName, cx, 468);
+  ctx.shadowBlur = 34;
+  ctx.fillText(displayName, cx, 698);
   ctx.restore();
 
   // Subtitles
@@ -227,23 +369,23 @@ function drawHeaderAndName(ctx, name, logoImage) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
-  ctx.shadowBlur = 10;
+  ctx.shadowBlur = 14;
 
-  ctx.font = '700 29px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '700 43px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#ffffff";
-  ctx.fillText("Gracias por poner tu talento al servicio del equipo.", cx, 538);
+  ctx.fillText("Gracias por poner tu talento al servicio del equipo.", cx, 804);
 
-  ctx.font = '500 26px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '500 38px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#dde0f4";
-  ctx.fillText("Esta frase lleva un pedacito de cada uno de nosotros.", cx, 582);
+  ctx.fillText("Esta frase lleva un pedacito de cada uno de nosotros.", cx, 868);
   ctx.restore();
 }
 
 function drawColorfulPhrase(ctx) {
-  const y = 660;
+  const y = 968;
   const chars = Array.from(PHRASE);
-  const cellW = 35;
-  const spaceW = 28;
+  const cellW = 52;
+  const spaceW = 42;
 
   const totalW = chars.reduce((acc, ch) => acc + (ch === " " ? spaceW : cellW), 0);
   let x = (POSTER_WIDTH - totalW) / 2;
@@ -252,7 +394,7 @@ function drawColorfulPhrase(ctx) {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '700 37px "JetBrains Mono", monospace';
+  ctx.font = '700 55px "JetBrains Mono", monospace';
 
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
@@ -268,7 +410,7 @@ function drawColorfulPhrase(ctx) {
     if (isHeart) {
       ctx.fillStyle = "#f472b6";
       ctx.shadowColor = "rgba(244, 114, 182, 0.6)";
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 16;
       ctx.fillText(ch, cx, y);
       ctx.shadowBlur = 0;
     } else if (isPunct) {
@@ -279,13 +421,12 @@ function drawColorfulPhrase(ctx) {
       colorIdx++;
       ctx.fillStyle = color;
       ctx.shadowColor = color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 14;
       ctx.fillText(ch, cx, y);
       ctx.shadowBlur = 0;
 
-      // Colored underline bar
       ctx.fillStyle = color;
-      ctx.fillRect(cx - 12, y + 23, 24, 3.6);
+      ctx.fillRect(cx - 18, y + 34, 36, 5.4);
     }
 
     x += cellW;
@@ -293,56 +434,38 @@ function drawColorfulPhrase(ctx) {
   ctx.restore();
 }
 
-function drawPolaroids(ctx, photos) {
-  const hitboxes = [];
+function drawPolaroids(ctx, photos, layoutId) {
   const hasPhotos = photos.length > 0;
   const count = hasPhotos ? photos.length : MAX_POLAROIDS;
+  const slots = computePolaroidSlots(count, layoutId);
 
-  const frameW = 224;
-  const frameH = 238;
-  const gap = 16;
-  const totalW = count * frameW + (count - 1) * gap;
-  const startX = (POSTER_WIDTH - totalW) / 2;
-  const centerY = 828;
-
-  for (let i = 0; i < count; i++) {
-    const centerX = startX + i * (frameW + gap) + frameW / 2;
-    const angle = POLAROID_ANGLES[i % POLAROID_ANGLES.length];
-
-    hitboxes.push({
-      x: centerX - frameW / 2,
-      y: centerY - frameH / 2,
-      w: frameW,
-      h: frameH,
-      slot: i,
-    });
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
 
     ctx.save();
-    ctx.translate(centerX, centerY);
-    ctx.rotate(angle);
+    ctx.translate(s.centerX, s.centerY);
+    ctx.rotate(s.angle);
 
-    // Polaroid card
-    ctx.shadowColor = "rgba(3, 3, 20, 0.62)";
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 10;
+    // Polaroid frame
+    ctx.shadowColor = "rgba(3, 3, 20, 0.64)";
+    ctx.shadowBlur = 34;
+    ctx.shadowOffsetY = 14;
     ctx.fillStyle = "#fbf9f3";
-    ctx.fillRect(-frameW / 2, -frameH / 2, frameW, frameH);
+    ctx.fillRect(-s.frameW / 2, -s.frameH / 2, s.frameW, s.frameH);
     ctx.shadowColor = "transparent";
 
-    const padSide = 10;
-    const padTop = 10;
-    const padBottom = 26;
-    const photoX = -frameW / 2 + padSide;
-    const photoY = -frameH / 2 + padTop;
-    const photoW = frameW - padSide * 2;
-    const photoH = frameH - padTop - padBottom;
+    const photoX = -s.frameW / 2 + s.padSide;
+    const photoY = -s.frameH / 2 + s.padTop;
+    const photoW = s.frameW - s.padSide * 2;
+    const photoH = s.frameH - s.padTop - s.padBottom;
 
     if (hasPhotos && photos[i]?.img) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(photoX, photoY, photoW, photoH);
       ctx.clip();
-      drawCoverImage(ctx, photos[i].img, photoX, photoY, photoW, photoH, 0.35);
+      // 0.62 bias centers people nicely in outdoor vertical group shots
+      drawCrispCoverImage(ctx, photos[i].img, photoX, photoY, photoW, photoH, 0.62);
       ctx.restore();
     } else {
       const phGrad = ctx.createLinearGradient(photoX, photoY, photoX, photoY + photoH);
@@ -351,87 +474,94 @@ function drawPolaroids(ctx, photos) {
       ctx.fillStyle = phGrad;
       ctx.fillRect(photoX, photoY, photoW, photoH);
 
-      drawFourPointStar(ctx, 0, photoY + photoH / 2 - 18, 18, 5, "rgba(235, 208, 130, 0.7)");
+      drawFourPointStar(ctx, 0, photoY + photoH / 2 - 26, 26, 7, "rgba(235, 208, 130, 0.7)");
       ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-      ctx.font = '600 16px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`Foto ${i + 1}`, 0, photoY + photoH / 2 + 20);
+      ctx.fillText(`Foto ${i + 1}`, 0, photoY + photoH / 2 + 28);
       ctx.fillStyle = "rgba(214, 216, 235, 0.6)";
-      ctx.font = '400 13px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText("carpeta fotos/", 0, photoY + photoH / 2 + 42);
+      ctx.font = '400 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText("carpeta fotos/", 0, photoY + photoH / 2 + 60);
     }
 
     ctx.restore();
   }
 
-  return hitboxes;
+  return slots;
 }
 
-function drawBottomSection(ctx, name) {
+function drawBottomSection(ctx, name, layout) {
   const cx = POSTER_WIDTH / 2;
+  const baseY = layout.bottomSectionY;
 
   // ✦ TODOS GANAMOS ✦
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '800 48px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-  ctx.shadowBlur = 12;
-  ctx.fillText("TODOS GANAMOS", cx, 998);
+  ctx.shadowBlur = 16;
+  ctx.fillText("TODOS GANAMOS", cx, baseY);
   ctx.shadowBlur = 0;
 
-  drawFourPointStar(ctx, cx - 176, 997, 15, 4.2, "#f5da8c");
-  drawFourPointStar(ctx, cx + 176, 997, 15, 4.2, "#f5da8c");
+  drawFourPointStar(ctx, cx - 262, baseY - 2, 22, 6, "#f5da8c");
+  drawFourPointStar(ctx, cx + 262, baseY - 2, 22, 6, "#f5da8c");
   ctx.restore();
 
-  // Festive colored team values + teammate name centered in sky blue
-  const values = [
-    { text: "Solidaridad", color: "#f472b6", x: 295 },
-    { text: "Unión", color: "#4ade80", x: 625 },
-    { text: "Talento", color: "#c084fc", x: 975 },
-    { text: "Alegría", color: "#facc15", x: 1305 },
-  ];
-
+  // Festive colored values + teammate name
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '700 26px "Plus Jakarta Sans", sans-serif';
-  for (const item of values) {
+  ctx.font = '700 38px "Plus Jakarta Sans", sans-serif';
+  for (const item of TEAM_VALUES) {
     ctx.fillStyle = item.color;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
-    ctx.shadowBlur = 10;
-    ctx.fillText(item.text, item.x, 1054);
+    ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
+    ctx.shadowBlur = 14;
+    ctx.fillText(item.text, item.x, baseY + 80);
   }
 
   const displayName = (name || "Tu Nombre").trim();
   ctx.fillStyle = "#38bdf8";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
-  ctx.shadowBlur = 12;
-  ctx.font = '700 28px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(displayName, cx, 1102);
+  ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
+  ctx.shadowBlur = 16;
+  ctx.font = '700 42px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(displayName, cx, baseY + 148);
   ctx.restore();
 
   // Footer
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '600 23px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '600 34px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#e8eaf8";
   ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
-  ctx.shadowBlur = 10;
-  ctx.fillText("TRI DIGITAL   ·   17 de diciembre de 2026   ·   Una misión. Un equipo.", cx, 1178);
+  ctx.shadowBlur = 14;
+  ctx.fillText(
+    "TRI DIGITAL   ·   17 de diciembre de 2026   ·   Una misión. Un equipo.",
+    cx,
+    layout.footerY
+  );
   ctx.restore();
 }
 
-export function renderPoster(canvas, { name, photos, bgImage, logoImage }) {
+export function renderPoster(canvas, { name, photos, bgImage, logoImage, layoutId = "grid3x2" }) {
+  const layout = getLayoutConfig(layoutId);
+  if (canvas.width !== layout.width || canvas.height !== layout.height) {
+    canvas.width = layout.width;
+    canvas.height = layout.height;
+  }
+
   const ctx = canvas.getContext("2d");
-  drawBackground(ctx, bgImage);
-  drawGoldenFrame(ctx);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+
+  drawBackground(ctx, bgImage, layout.height);
+  drawGoldenFrame(ctx, layout.height);
   drawHeaderAndName(ctx, name, logoImage);
   drawColorfulPhrase(ctx);
-  const hitboxes = drawPolaroids(ctx, photos);
-  drawBottomSection(ctx, name);
+  const hitboxes = drawPolaroids(ctx, photos, layoutId);
+  drawBottomSection(ctx, name, layout);
   return hitboxes;
 }
