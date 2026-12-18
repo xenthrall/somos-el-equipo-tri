@@ -1,0 +1,348 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import confetti from "canvas-confetti";
+import { Download, Images, Link2, Shuffle, Sparkles, UserRound } from "lucide-react";
+import PHOTO_LIST from "virtual:tri-photos";
+import bgPixelUrl from "./assets/bg-navidad-pixel.jpg";
+import { TriLogo } from "./components/TriLogo";
+import { PhotoPickerModal } from "./components/PhotoPickerModal";
+import {
+  MAX_POLAROIDS,
+  POSTER_HEIGHT,
+  POSTER_WIDTH,
+  encodeAssetPath,
+  loadImageElement,
+  loadTriLogoImage,
+  renderPoster,
+} from "./utils/posterRenderer";
+
+function sanitizeFilename(name) {
+  return (
+    (name || "equipo-tri")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "equipo-tri"
+  );
+}
+
+function pickRandomIndices(total, maxCount) {
+  const count = Math.min(maxCount, total);
+  const pool = Array.from({ length: total }, (_, i) => i);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+function launchCelebrationConfetti() {
+  confetti({
+    particleCount: 70,
+    spread: 75,
+    origin: { y: 0.62 },
+    colors: ["#e5c878", "#c084fc", "#38bdf8", "#f472b6", "#4ade80"],
+  });
+}
+
+export default function App() {
+  const initialQueryName = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return (params.get("nombre") || "").trim();
+  }, []);
+
+  const [step, setStep] = useState(initialQueryName ? "card" : "welcome");
+  const [nameInput, setNameInput] = useState(initialQueryName);
+  const [name, setName] = useState(initialQueryName);
+  const [formError, setFormError] = useState("");
+  const [allPhotos, setAllPhotos] = useState([]);
+  const [selectedIndices, setSelectedIndices] = useState([]);
+  const [assetsReady, setAssetsReady] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const canvasRef = useRef(null);
+  const bgImageRef = useRef(null);
+  const logoImageRef = useRef(null);
+  const hitboxesRef = useRef([]);
+  const toastTimerRef = useRef(null);
+
+  const showToast = useCallback((message) => {
+    setToast(message);
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(""), 2600);
+  }, []);
+
+  // Load pixel-art background, Tri SVG logo, fonts, and all photos from fotos/
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAssets() {
+      const [bgImg, logoImg, loadedPhotos] = await Promise.all([
+        loadImageElement(bgPixelUrl),
+        loadTriLogoImage(),
+        Promise.all(
+          PHOTO_LIST.map(async (src) => {
+            const img = await loadImageElement(encodeAssetPath(src));
+            return img ? { src, img } : null;
+          })
+        ),
+        document.fonts ? document.fonts.ready : Promise.resolve(),
+      ]);
+
+      if (cancelled) return;
+      bgImageRef.current = bgImg;
+      logoImageRef.current = logoImg;
+      const validPhotos = loadedPhotos.filter(Boolean);
+      setAllPhotos(validPhotos);
+      setSelectedIndices(pickRandomIndices(validPhotos.length, MAX_POLAROIDS));
+      setAssetsReady(true);
+    }
+    loadAssets();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedPhotos = useMemo(
+    () => selectedIndices.map((idx) => allPhotos[idx]).filter(Boolean),
+    [allPhotos, selectedIndices]
+  );
+
+  // Sync URL query param smoothly
+  useEffect(() => {
+    if (step !== "card") return;
+    try {
+      const url = new URL(window.location.href);
+      if (name.trim()) url.searchParams.set("nombre", name.trim());
+      else url.searchParams.delete("nombre");
+      window.history.replaceState({}, "", url.toString());
+    } catch {
+      // Ignore history restrictions
+    }
+  }, [name, step]);
+
+  // Render poster whenever name, photos, or assets update
+  useEffect(() => {
+    if (step !== "card" || !canvasRef.current || !assetsReady) return;
+    hitboxesRef.current = renderPoster(canvasRef.current, {
+      name,
+      photos: selectedPhotos,
+      bgImage: bgImageRef.current,
+      logoImage: logoImageRef.current,
+    });
+  }, [step, name, selectedPhotos, assetsReady]);
+
+  const handleSubmitName = (e) => {
+    e.preventDefault();
+    const cleaned = nameInput.trim();
+    if (!cleaned) {
+      setFormError("Por favor escribe tu nombre para generar tu tarjeta.");
+      return;
+    }
+    setFormError("");
+    setName(cleaned);
+    setStep("card");
+    launchCelebrationConfetti();
+  };
+
+  const handleShuffle = () => {
+    if (allPhotos.length <= 1) return;
+    setSelectedIndices(pickRandomIndices(allPhotos.length, MAX_POLAROIDS));
+    showToast("Fotos actualizadas ✨");
+  };
+
+  const handleCanvasClick = (e) => {
+    if (allPhotos.length <= MAX_POLAROIDS || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) * POSTER_WIDTH) / rect.width;
+    const y = ((e.clientY - rect.top) * POSTER_HEIGHT) / rect.height;
+
+    const hit = hitboxesRef.current.find(
+      (box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
+    );
+    if (!hit) return;
+
+    setSelectedIndices((prev) => {
+      const currentIdx = prev[hit.slot];
+      const used = new Set(prev);
+      for (let offset = 1; offset <= allPhotos.length; offset++) {
+        const candidate = (currentIdx + offset) % allPhotos.length;
+        if (!used.has(candidate)) {
+          const next = [...prev];
+          next[hit.slot] = candidate;
+          return next;
+        }
+      }
+      return prev;
+    });
+    showToast("Foto cambiada ✨");
+  };
+
+  const handleDownload = () => {
+    if (!canvasRef.current) return;
+    renderPoster(canvasRef.current, {
+      name,
+      photos: selectedPhotos,
+      bgImage: bgImageRef.current,
+      logoImage: logoImageRef.current,
+    });
+    const link = document.createElement("a");
+    link.download = `tri-navidad-2026-${sanitizeFilename(name)}.png`;
+    link.href = canvasRef.current.toDataURL("image/png");
+    link.click();
+    showToast("¡Recuerdo descargado en alta calidad! 🎄");
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      showToast("Enlace personalizado copiado 🔗");
+    } catch {
+      showToast("Copia el enlace desde la barra de direcciones");
+    }
+  };
+
+  const hasExtraPhotos = allPhotos.length > MAX_POLAROIDS;
+
+  return (
+    <>
+      <div className="snow-layer" aria-hidden="true" />
+
+      {step === "welcome" ? (
+        <main className="welcome-view">
+          <section className="welcome-card">
+            <div className="tri-badge">
+              <TriLogo width={84} height={72} />
+            </div>
+
+            <p className="eyebrow">
+              TRI CONECTADOS <span>✦</span> NAVIDAD 2026
+            </p>
+            <h1>El poder de estar unidos</h1>
+            <p className="subtitle">
+              Ingresa tu nombre para generar y descargar tu recuerdo personalizado de nuestra
+              celebración de fin de año en Tri.
+            </p>
+
+            <form className="name-form" onSubmit={handleSubmitName} noValidate>
+              <label htmlFor="welcome-name-input" className="sr-only">
+                Tu nombre
+              </label>
+              <div className="input-wrap">
+                <UserRound className="input-icon" size={18} />
+                <input
+                  id="welcome-name-input"
+                  type="text"
+                  maxLength={40}
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Escribe tu nombre (ej. Camila Gómez)"
+                  autoComplete="name"
+                  autoFocus
+                />
+              </div>
+              <button type="submit" className="btn btn-primary btn-lg">
+                <Sparkles size={18} />
+                <span>Generar mi recuerdo</span>
+              </button>
+            </form>
+
+            <p className="form-error" role="alert" aria-live="polite">
+              {formError}
+            </p>
+          </section>
+        </main>
+      ) : (
+        <main className="card-view">
+          <header className="top-bar">
+            <div className="top-bar-brand">
+              <span className="sparkle">✦</span>
+              <span>Tri Conectados · Navidad 2026</span>
+            </div>
+
+            <div className="top-bar-edit">
+              <UserRound className="edit-icon" size={16} />
+              <label htmlFor="live-name-input" className="sr-only">
+                Editar nombre
+              </label>
+              <input
+                id="live-name-input"
+                type="text"
+                maxLength={40}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Tu nombre..."
+              />
+            </div>
+          </header>
+
+          <section className="canvas-stage">
+            <div className="canvas-frame">
+              <canvas
+                ref={canvasRef}
+                width={POSTER_WIDTH}
+                height={POSTER_HEIGHT}
+                onClick={handleCanvasClick}
+                className={hasExtraPhotos ? "interactive" : ""}
+                aria-label="Tarjeta personalizada Tri Conectados Navidad 2026"
+              />
+            </div>
+
+            {hasExtraPhotos && (
+              <p className="photo-hint">
+                Haz clic sobre cualquier foto de la tarjeta para cambiarla, o elige tus 6 favoritas.
+              </p>
+            )}
+          </section>
+
+          <section className="actions-bar">
+            <button type="button" className="btn btn-primary" onClick={handleDownload}>
+              <Download size={18} />
+              <span>Descargar imagen (HD)</span>
+            </button>
+
+            {hasExtraPhotos && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setPickerOpen(true)}
+                >
+                  <Images size={18} />
+                  <span>Elegir fotos ({allPhotos.length})</span>
+                </button>
+
+                <button type="button" className="btn btn-ghost" onClick={handleShuffle}>
+                  <Shuffle size={18} />
+                  <span>Mezclar</span>
+                </button>
+              </>
+            )}
+
+            <button type="button" className="btn btn-ghost" onClick={handleShare}>
+              <Link2 size={18} />
+              <span>Copiar enlace</span>
+            </button>
+          </section>
+        </main>
+      )}
+
+      {pickerOpen && (
+        <PhotoPickerModal
+          allPhotos={allPhotos}
+          selectedIndices={selectedIndices}
+          onApply={(nextIndices) => {
+            setSelectedIndices(nextIndices);
+            setPickerOpen(false);
+            showToast("Fotos seleccionadas ✨");
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
+
+      <div className={`toast ${toast ? "visible" : ""}`} role="status" aria-live="polite">
+        {toast}
+      </div>
+    </>
+  );
+}
