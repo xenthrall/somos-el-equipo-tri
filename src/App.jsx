@@ -26,6 +26,7 @@ import {
   renderPoster,
 } from "./utils/posterRenderer";
 import { buildStandaloneSvg } from "./utils/svgExporter";
+import { COMPANEROS, getScatteredWelcomeNames } from "./utils/teamNames";
 
 function sanitizeFilename(name) {
   return (
@@ -79,9 +80,11 @@ export default function App() {
   const bgImageRef = useRef(null);
   const logoImageRef = useRef(null);
   const hitboxesRef = useRef([]);
+  const posterSizeRef = useRef({ width: 2400, height: 1920 });
   const toastTimerRef = useRef(null);
 
   const activeLayout = useMemo(() => getLayoutConfig(layoutId), [layoutId]);
+  const scatteredNames = useMemo(() => getScatteredWelcomeNames(COMPANEROS), []);
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -140,13 +143,15 @@ export default function App() {
   // Render Ultra-HD poster whenever name, photos, layout, or assets update
   useEffect(() => {
     if (step !== "card" || !canvasRef.current || !assetsReady) return;
-    hitboxesRef.current = renderPoster(canvasRef.current, {
+    const result = renderPoster(canvasRef.current, {
       name,
       photos: selectedPhotos,
       bgImage: bgImageRef.current,
       logoImage: logoImageRef.current,
       layoutId,
     });
+    hitboxesRef.current = result.hitboxes;
+    posterSizeRef.current = { width: result.width, height: result.height };
   }, [step, name, selectedPhotos, assetsReady, layoutId]);
 
   const handleSubmitName = (e) => {
@@ -174,8 +179,8 @@ export default function App() {
   const handleCanvasClick = (e) => {
     if (!canChangePhotos || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) * activeLayout.width) / rect.width;
-    const y = ((e.clientY - rect.top) * activeLayout.height) / rect.height;
+    const x = ((e.clientX - rect.left) * posterSizeRef.current.width) / rect.width;
+    const y = ((e.clientY - rect.top) * posterSizeRef.current.height) / rect.height;
 
     const hit = hitboxesRef.current.find(
       (box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
@@ -277,8 +282,47 @@ export default function App() {
       <div className="snow-layer" aria-hidden="true" />
 
       {step === "welcome" ? (
-        <main className="welcome-view">
+        <main
+          className="welcome-view"
+          style={{ "--welcome-bg": `url(${bgPixelUrl})` }}
+        >
+          <div className="welcome-pixel-bg" aria-hidden="true" />
+          <div className="welcome-pixel-veil" aria-hidden="true" />
+
+          {/* Nombres de compañeros esparcidos por el cielo nocturno */}
+          <div className="floating-names-layer" aria-hidden="false">
+            {scatteredNames.map((item) => (
+              <button
+                key={item.name}
+                type="button"
+                className="floating-name"
+                title={`Usar el nombre ${item.name}`}
+                onClick={() => {
+                  setNameInput(item.name);
+                  setFormError("");
+                }}
+                style={{
+                  left: `${item.x}%`,
+                  top: `${item.y}%`,
+                  color: item.color,
+                  "--rot": `${item.rotate}deg`,
+                  "--dur": `${item.duration}s`,
+                  "--delay": `${item.delay}s`,
+                  "--scale": item.scale,
+                }}
+              >
+                <span className="floating-star" aria-hidden="true">✦</span>
+                {item.name}
+              </button>
+            ))}
+          </div>
+
           <section className="welcome-card">
+            <span className="card-corner tl" aria-hidden="true">✦</span>
+            <span className="card-corner tr" aria-hidden="true">✦</span>
+            <span className="card-corner bl" aria-hidden="true">✦</span>
+            <span className="card-corner br" aria-hidden="true">✦</span>
+
             <div className="tri-badge">
               <TriLogo width={104} height={82} />
             </div>
@@ -301,13 +345,19 @@ export default function App() {
                 <input
                   id="welcome-name-input"
                   type="text"
+                  list="companeros-list"
                   maxLength={40}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Escribe tu nombre (ej. Camila Gómez)"
+                  placeholder="¿Cómo te llamas? Ej. Sofía Martínez ✨"
                   autoComplete="name"
                   autoFocus
                 />
+                <datalist id="companeros-list">
+                  {COMPANEROS.map((person) => (
+                    <option key={person} value={person} />
+                  ))}
+                </datalist>
               </div>
               <button type="submit" className="btn btn-primary btn-lg">
                 <Sparkles size={18} />

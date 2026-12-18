@@ -3,10 +3,10 @@ import {
   MAX_POLAROIDS,
   PHRASE,
   POSTER_WIDTH,
-  TEAM_VALUES,
   computePolaroidSlots,
   getLayoutConfig,
 } from "./posterRenderer";
+import { buildPosterTeamList, layoutTeamNamesForPoster } from "./teamNames";
 
 function escapeXml(str) {
   return String(str)
@@ -66,8 +66,10 @@ function imageToCroppedDataUrl(img, targetW, targetH, verticalBias = 0.62, quali
 
 export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1" }) {
   const layout = getLayoutConfig(layoutId);
+  const teamItems = buildPosterTeamList();
+  const teamLayout = layoutTeamNamesForPoster(teamItems, POSTER_WIDTH - 340);
   const W = layout.width;
-  const H = layout.height;
+  const H = layout.height + teamLayout.extraHeight;
   const cx = W / 2;
   const displayName = (name || "Tu Nombre").trim();
 
@@ -185,10 +187,33 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
   ];
 
   const baseY = layout.bottomSectionY;
-  const teamValuesSvg = TEAM_VALUES.map(
-    (item) =>
-      `<text x="${item.x}" y="${baseY + 80}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="700" font-size="38" fill="${item.color}">${escapeXml(item.text)}</text>`
-  ).join("\n");
+  const firstRowY = baseY + 56 + teamLayout.lineHeight / 2;
+  const teamNodes = [];
+
+  if (teamLayout.rows.length > 0) {
+    for (let r = 0; r < teamLayout.rows.length; r++) {
+      const row = teamLayout.rows[r];
+      const rowY = firstRowY + r * teamLayout.lineHeight;
+      let x = cx - row.totalW / 2;
+      for (let i = 0; i < row.items.length; i++) {
+        const item = row.items[i];
+        const itemCx = x + item.width / 2;
+        teamNodes.push(
+          `<text x="${itemCx.toFixed(1)}" y="${rowY.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="500" font-size="${teamLayout.fontSize}" fill="${item.color}" fill-opacity="0.82">${escapeXml(item.name)}</text>`
+        );
+        x += item.width;
+        if (i < row.items.length - 1) {
+          teamNodes.push(
+            `<text x="${(x + teamLayout.sepGap / 2).toFixed(1)}" y="${rowY.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="500" font-size="${teamLayout.fontSize}" fill="#ebd082" fill-opacity="0.36">·</text>`
+          );
+          x += teamLayout.sepGap;
+        }
+      }
+    }
+  }
+
+  const teamValuesSvg = teamNodes.join("\n    ");
+  const footerY = layout.footerY + teamLayout.extraHeight;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
@@ -201,6 +226,11 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
       <stop offset="45%" stop-color="#120f38" stop-opacity="0.52" />
       <stop offset="76%" stop-color="#120f38" stop-opacity="0.48" />
       <stop offset="100%" stop-color="#0a0922" stop-opacity="0.74" />
+    </linearGradient>
+    <linearGradient id="footer-divider" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ebd082" stop-opacity="0" />
+      <stop offset="50%" stop-color="#ebd082" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#ebd082" stop-opacity="0" />
     </linearGradient>
     <filter id="card-shadow" x="-15%" y="-15%" width="130%" height="135%">
       <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#030314" flood-opacity="0.62" />
@@ -264,9 +294,9 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
     <polygon points="${starPolygonPoints(cx + 262, baseY - 2, 22, 6)}" fill="#f5da8c" />
 
     ${teamValuesSvg}
-    <text x="${cx}" y="${baseY + 148}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="700" font-size="42" fill="#38bdf8">${escapeXml(displayName)}</text>
 
-    <text x="${cx}" y="${layout.footerY}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="600" font-size="34" fill="#e8eaf8">TRI DIGITAL   ·   18 de diciembre de 2026   ·   Una misión. Un equipo.</text>
+    <line x1="${cx - 460}" y1="${footerY - 46}" x2="${cx + 460}" y2="${footerY - 46}" stroke="url(#footer-divider)" stroke-width="1.5" />
+    <text x="${cx}" y="${footerY}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="600" font-size="34" fill="#e8eaf8">TRI DIGITAL   ·   18 de diciembre de 2026   ·   Una misión. Un equipo.</text>
   </g>
 </svg>`;
 }

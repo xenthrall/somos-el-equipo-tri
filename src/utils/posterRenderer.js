@@ -1,15 +1,10 @@
+import { buildPosterTeamList, layoutTeamNamesForPoster } from "./teamNames";
+
 export const POSTER_WIDTH = 2400;
 export const MAX_POLAROIDS = 6;
 export const PHRASE = "Cuando nos unimos, todo es posible <3";
 
 export const LETTER_COLORS = ["#c084fc", "#38bdf8", "#f472b6", "#facc15", "#4ade80"];
-
-export const TEAM_VALUES = [
-  { text: "Solidaridad", color: "#f472b6", x: 440 },
-  { text: "Unión", color: "#4ade80", x: 935 },
-  { text: "Talento", color: "#c084fc", x: 1465 },
-  { text: "Alegría", color: "#facc15", x: 1960 },
-];
 
 export const LAYOUTS = {
   strip6x1: {
@@ -546,7 +541,7 @@ function drawPolaroids(ctx, photos, layoutId) {
   return slots;
 }
 
-function drawBottomSection(ctx, name, layout) {
+function drawBottomSection(ctx, layout, teamLayout) {
   const cx = POSTER_WIDTH / 2;
   const baseY = layout.bottomSectionY;
 
@@ -554,69 +549,108 @@ function drawBottomSection(ctx, name, layout) {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '800 48px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '800 46px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#ffffff";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
   ctx.shadowBlur = 16;
   ctx.fillText("TODOS GANAMOS", cx, baseY);
   ctx.shadowBlur = 0;
 
-  drawFourPointStar(ctx, cx - 262, baseY - 2, 22, 6, "#f5da8c");
-  drawFourPointStar(ctx, cx + 262, baseY - 2, 22, 6, "#f5da8c");
+  drawFourPointStar(ctx, cx - 256, baseY - 2, 20, 5.5, "#f5da8c");
+  drawFourPointStar(ctx, cx + 256, baseY - 2, 20, 5.5, "#f5da8c");
   ctx.restore();
 
-  // Festive colored values + teammate name
-  ctx.save();
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = '700 38px "Plus Jakarta Sans", sans-serif';
-  for (const item of TEAM_VALUES) {
-    ctx.fillStyle = item.color;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
-    ctx.shadowBlur = 14;
-    ctx.fillText(item.text, item.x, baseY + 80);
+  // Soft, borderless floating rows of teammates directly over the winter village
+  if (teamLayout.rows.length > 0) {
+    const firstRowY = baseY + 56 + teamLayout.lineHeight / 2;
+    ctx.save();
+    ctx.textBaseline = "middle";
+
+    for (let r = 0; r < teamLayout.rows.length; r++) {
+      const row = teamLayout.rows[r];
+      const rowY = firstRowY + r * teamLayout.lineHeight;
+      ctx.font = `500 ${teamLayout.fontSize}px "Plus Jakarta Sans", sans-serif`;
+
+      const exactWidths = row.items.map((item) => ctx.measureText(item.name).width);
+      const totalExactW =
+        exactWidths.reduce((sum, w) => sum + w, 0) +
+        teamLayout.sepGap * Math.max(0, row.items.length - 1);
+
+      let x = cx - totalExactW / 2;
+      for (let i = 0; i < row.items.length; i++) {
+        const item = row.items[i];
+        ctx.globalAlpha = 0.82;
+        ctx.textAlign = "left";
+        ctx.fillStyle = item.color;
+        ctx.shadowColor = "rgba(6, 5, 24, 0.92)";
+        ctx.shadowBlur = 10;
+        ctx.fillText(item.name, x, rowY);
+
+        x += exactWidths[i];
+        if (i < row.items.length - 1) {
+          ctx.globalAlpha = 0.36;
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#ebd082";
+          ctx.shadowBlur = 0;
+          ctx.fillText("·", x + teamLayout.sepGap / 2, rowY);
+          x += teamLayout.sepGap;
+        }
+      }
+    }
+    ctx.restore();
   }
 
-  const displayName = (name || "Tu Nombre").trim();
-  ctx.fillStyle = "#38bdf8";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
-  ctx.shadowBlur = 16;
-  ctx.font = '700 42px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(displayName, cx, baseY + 148);
+  // Subtle golden divider above footer
+  const footerY = layout.footerY + teamLayout.extraHeight;
+  ctx.save();
+  const lineGrad = ctx.createLinearGradient(cx - 420, 0, cx + 420, 0);
+  lineGrad.addColorStop(0, "rgba(235, 208, 130, 0)");
+  lineGrad.addColorStop(0.5, "rgba(235, 208, 130, 0.28)");
+  lineGrad.addColorStop(1, "rgba(235, 208, 130, 0)");
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(cx - 420, footerY - 44);
+  ctx.lineTo(cx + 420, footerY - 44);
+  ctx.stroke();
   ctx.restore();
 
   // Footer
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '600 34px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '600 33px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = "#e8eaf8";
   ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
   ctx.shadowBlur = 14;
   ctx.fillText(
     "TRI DIGITAL   ·   18 de diciembre de 2026   ·   Una misión. Un equipo.",
     cx,
-    layout.footerY
+    footerY
   );
   ctx.restore();
 }
 
 export function renderPoster(canvas, { name, photos, bgImage, logoImage, layoutId = "strip6x1" }) {
   const layout = getLayoutConfig(layoutId);
-  if (canvas.width !== layout.width || canvas.height !== layout.height) {
+  const teamItems = buildPosterTeamList();
+  const teamLayout = layoutTeamNamesForPoster(teamItems, POSTER_WIDTH - 340);
+  const totalHeight = layout.height + teamLayout.extraHeight;
+
+  if (canvas.width !== layout.width || canvas.height !== totalHeight) {
     canvas.width = layout.width;
-    canvas.height = layout.height;
+    canvas.height = totalHeight;
   }
 
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  drawBackground(ctx, bgImage, layout.height);
-  drawGoldenFrame(ctx, layout.height);
+  drawBackground(ctx, bgImage, totalHeight);
+  drawGoldenFrame(ctx, totalHeight);
   drawHeaderAndName(ctx, name, logoImage);
   drawColorfulPhrase(ctx);
   const hitboxes = drawPolaroids(ctx, photos, layoutId);
-  drawBottomSection(ctx, name, layout);
-  return hitboxes;
+  drawBottomSection(ctx, layout, teamLayout);
+  return { hitboxes, width: layout.width, height: totalHeight };
 }

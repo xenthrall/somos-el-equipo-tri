@@ -63,19 +63,130 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px;
+  overflow: hidden;
+}
+
+.welcome-pixel-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-image: var(--welcome-bg);
+  background-size: cover;
+  background-position: center bottom;
+  image-rendering: pixelated;
+  transform: scale(1.02);
+}
+
+.welcome-pixel-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(12, 11, 42, 0.34) 0%, rgba(9, 9, 34, 0.62) 100%),
+    linear-gradient(180deg, rgba(10, 10, 36, 0.38) 0%, rgba(14, 12, 46, 0.25) 55%, rgba(9, 8, 30, 0.58) 100%);
+}
+
+.floating-names-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.floating-name {
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(var(--scale, 1));
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(14, 13, 44, 0.56);
+  backdrop-filter: blur(6px);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 8px 24px rgba(4, 4, 22, 0.45);
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 0.88;
+  animation: gentleFloat var(--dur, 7s) ease-in-out var(--delay, 0s) infinite;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.floating-name:hover {
+  opacity: 1;
+  background: rgba(24, 21, 68, 0.88);
+  border-color: rgba(235, 208, 130, 0.55);
+  z-index: 5;
+}
+
+.floating-star {
+  font-size: 0.72rem;
+  color: var(--gold-bright);
+  opacity: 0.85;
+}
+
+@keyframes gentleFloat {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) translateY(0px) rotate(var(--rot, 0deg)) scale(var(--scale, 1));
+  }
+  50% {
+    transform: translate(-50%, -50%) translateY(-9px) rotate(var(--rot, 0deg)) scale(var(--scale, 1));
+  }
 }
 
 .welcome-card {
+  position: relative;
+  z-index: 4;
   width: 100%;
   max-width: 530px;
-  background: var(--surface);
-  backdrop-filter: blur(18px);
-  border: 1.5px solid var(--border-gold);
+  background: rgba(17, 15, 52, 0.84);
+  backdrop-filter: blur(16px);
+  border: 1.5px solid rgba(235, 208, 130, 0.62);
   border-radius: var(--radius-lg);
-  padding: 42px 34px 36px;
+  padding: 44px 36px 38px;
   text-align: center;
-  box-shadow: 0 28px 80px rgba(3, 3, 20, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 32px 90px rgba(3, 3, 20, 0.78),
+    inset 0 0 0 6px rgba(17, 15, 52, 0.45),
+    inset 0 0 0 7px rgba(235, 208, 130, 0.24);
   animation: fadeUp 0.5s ease-out;
+}
+
+.card-corner {
+  position: absolute;
+  font-size: 0.95rem;
+  color: var(--gold-bright);
+  text-shadow: 0 0 12px rgba(235, 208, 130, 0.65);
+  pointer-events: none;
+  line-height: 1;
+}
+
+.card-corner.tl {
+  top: 12px;
+  left: 14px;
+}
+
+.card-corner.tr {
+  top: 12px;
+  right: 14px;
+}
+
+.card-corner.bl {
+  bottom: 12px;
+  left: 14px;
+}
+
+.card-corner.br {
+  bottom: 12px;
+  right: 14px;
 }
 
 .tri-badge {
@@ -555,8 +666,14 @@ body {
 }
 
 @media (max-width: 600px) {
+  .floating-name {
+    font-size: 0.76rem;
+    padding: 4px 10px;
+    opacity: 0.72;
+  }
+
   .welcome-card {
-    padding: 32px 20px 26px;
+    padding: 34px 20px 28px;
   }
 
   .top-bar {
