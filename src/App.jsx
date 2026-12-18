@@ -82,6 +82,7 @@ export default function App() {
   );
   const [baseAssetsReady, setBaseAssetsReady] = useState(false);
   const [loadedMap, setLoadedMap] = useState({});
+  const [preparingCard, setPreparingCard] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [exportingSvg, setExportingSvg] = useState(false);
   const [toast, setToast] = useState("");
@@ -109,6 +110,34 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(""), 2800);
   }, []);
 
+  const ensurePhotosLoaded = useCallback(async (indices) => {
+    const missing = indices
+      .map((idx) => PHOTO_LIST[idx])
+      .filter((item) => item && !loadedMapRef.current[item.src]);
+
+    if (missing.length === 0) return;
+
+    const results = await Promise.all(
+      missing.map(async (item) => {
+        const img = await loadImageElement(encodeAssetPath(item.src));
+        return img ? { src: item.src, img } : null;
+      })
+    );
+
+    let changed = false;
+    const nextMap = { ...loadedMapRef.current };
+    for (const entry of results) {
+      if (entry) {
+        nextMap[entry.src] = entry.img;
+        changed = true;
+      }
+    }
+    if (changed) {
+      loadedMapRef.current = nextMap;
+      setLoadedMap(nextMap);
+    }
+  }, []);
+
   // Load only lightweight base assets (WebP background, inline SVG logo, fonts) upfront
   useEffect(() => {
     let cancelled = false;
@@ -130,47 +159,22 @@ export default function App() {
     };
   }, []);
 
-  // Lazy-load ONLY the photos currently visible in the poster once the user enters card view
   const visibleIndices = useMemo(
     () => selectedIndices.slice(0, maxPhotosForLayout),
     [selectedIndices, maxPhotosForLayout]
   );
 
+  // Silently warm up the initial visible photos while the teammate types their name
   useEffect(() => {
-    if (step !== "card") return;
-    let cancelled = false;
-
-    const missing = visibleIndices
-      .map((idx) => PHOTO_LIST[idx])
-      .filter((item) => item && !loadedMapRef.current[item.src]);
-
-    if (missing.length === 0) return;
-
-    Promise.all(
-      missing.map(async (item) => {
-        const img = await loadImageElement(encodeAssetPath(item.src));
-        return img ? { src: item.src, img } : null;
-      })
-    ).then((results) => {
-      if (cancelled) return;
-      let changed = false;
-      const nextMap = { ...loadedMapRef.current };
-      for (const entry of results) {
-        if (entry) {
-          nextMap[entry.src] = entry.img;
-          changed = true;
-        }
-      }
-      if (changed) {
-        loadedMapRef.current = nextMap;
-        setLoadedMap(nextMap);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [step, visibleIndices]);
+    if (!baseAssetsReady) return;
+    if (step === "welcome") {
+      const timer = setTimeout(() => {
+        ensurePhotosLoaded(visibleIndices);
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+    ensurePhotosLoaded(visibleIndices);
+  }, [baseAssetsReady, step, visibleIndices, ensurePhotosLoaded]);
 
   const selectedPhotos = useMemo(
     () =>
@@ -197,9 +201,18 @@ export default function App() {
     }
   }, [name, step]);
 
-  // Render Ultra-HD poster whenever name, photos, layout, or base assets update
+  const allVisibleLoaded = useMemo(
+    () =>
+      visibleIndices.every((idx) => {
+        const item = PHOTO_LIST[idx];
+        return !item || Boolean(loadedMap[item.src]);
+      }),
+    [visibleIndices, loadedMap]
+  );
+
+  // Render Ultra-HD poster only once base assets and visible photos are ready (no placeholder flash)
   useEffect(() => {
-    if (step !== "card" || !canvasRef.current || !baseAssetsReady) return;
+    if (step !== "card" || !canvasRef.current || !baseAssetsReady || !allVisibleLoaded) return;
     const result = renderPoster(canvasRef.current, {
       name,
       photos: selectedPhotos,
@@ -209,9 +222,9 @@ export default function App() {
     });
     hitboxesRef.current = result.hitboxes;
     posterSizeRef.current = { width: result.width, height: result.height };
-  }, [step, name, selectedPhotos, baseAssetsReady, layoutId]);
+  }, [step, name, selectedPhotos, baseAssetsReady, allVisibleLoaded, layoutId]);
 
-  const handleSubmitName = (e) => {
+  const handleSubmitName = async (e) => {
     e.preventDefault();
     const cleaned = nameInput.trim();
     if (!cleaned) {
@@ -220,6 +233,14 @@ export default function App() {
     }
     setFormError("");
     setName(cleaned);
+
+    // Wait briefly if any of the 6 visible photos are still finishing background preload
+    if (!allVisibleLoaded) {
+      setPreparingCard(true);
+      await ensurePhotosLoaded(visibleIndices);
+      setPreparingCard(false);
+    }
+
     setStep("card");
     launchCelebrationConfetti();
   };
@@ -415,9 +436,9 @@ export default function App() {
                   autoFocus
                 />
               </div>
-              <button type="submit" className="btn btn-primary btn-lg">
+              <button type="submit" className="btn btn-primary btn-lg" disabled={preparingCard}>
                 <Sparkles size={18} />
-                <span>Generar mi recuerdo</span>
+                <span>{preparingCard ? "Preparando tu recuerdo..." : "Generar mi recuerdo"}</span>
               </button>
             </form>
 

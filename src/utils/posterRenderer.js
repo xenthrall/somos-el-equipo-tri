@@ -520,19 +520,10 @@ function drawPolaroids(ctx, photos, layoutId) {
     } else {
       const phGrad = ctx.createLinearGradient(photoX, photoY, photoX, photoY + photoH);
       phGrad.addColorStop(0, "#1c1a4d");
-      phGrad.addColorStop(1, "#30286e");
+      phGrad.addColorStop(1, "#2a235e");
       ctx.fillStyle = phGrad;
       ctx.fillRect(photoX, photoY, photoW, photoH);
-
-      drawFourPointStar(ctx, 0, photoY + photoH / 2 - 26, 26, 7, "rgba(235, 208, 130, 0.7)");
-      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-      ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`Foto ${i + 1}`, 0, photoY + photoH / 2 + 28);
-      ctx.fillStyle = "rgba(214, 216, 235, 0.6)";
-      ctx.font = '400 18px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText("carpeta fotos/", 0, photoY + photoH / 2 + 60);
+      drawFourPointStar(ctx, 0, photoY + photoH / 2, 22, 6, "rgba(235, 208, 130, 0.45)");
     }
 
     ctx.restore();
