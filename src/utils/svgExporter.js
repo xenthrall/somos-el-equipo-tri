@@ -64,7 +64,7 @@ function imageToCroppedDataUrl(img, targetW, targetH, verticalBias = 0.62, quali
   return c.toDataURL("image/jpeg", quality);
 }
 
-export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "grid3x2" }) {
+export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1" }) {
   const layout = getLayoutConfig(layoutId);
   const W = layout.width;
   const H = layout.height;
@@ -140,7 +140,8 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "grid3x2"
 
     let innerContent = "";
     if (hasPhotos && photos[i]?.img) {
-      const photoDataUrl = imageToCroppedDataUrl(photos[i].img, photoW, photoH, 0.62, 0.92);
+      const bias = layoutId === "grid3x2" ? 0.5 : 0.56;
+      const photoDataUrl = imageToCroppedDataUrl(photos[i].img, photoW, photoH, bias, 0.92);
       innerContent = `<image href="${photoDataUrl}" x="${photoX}" y="${photoY}" width="${photoW}" height="${photoH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})" />`;
     } else {
       innerContent = `
@@ -204,15 +205,15 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "grid3x2"
   ${corners.map(([sx, sy]) => `<polygon points="${starPolygonPoints(sx, sy, 22, 6)}" fill="#f7e2a0" />`).join("\n  ")}
 
   <!-- Logo Tri vectorial -->
-  <g transform="translate(${cx - 120}, 96) scale(1.0909)" filter="url(#card-shadow)">
-    <rect x="0" y="0" width="220" height="190" rx="22" fill="#ffffff" />
-    <g fill="#5b2c83">
-      <path d="M28 32 H102 V50 H76 V108 C76 122 84 129 97 129 C102 129 107 128 111 125 V145 C105 148 97 149 88 149 C64 149 54 133 54 109 V50 H28 Z" />
-      <path d="M118 65 H139 V82 C144 70 154 63 167 63 C170 63 172 63 175 64 V84 C171 83 167 83 164 83 C149 83 140 93 140 110 V147 H118 Z" />
-      <rect x="181" y="65" width="22" height="82" rx="3" />
-      <circle cx="192" cy="43" r="12.5" />
+  <g transform="translate(${cx - 141}, 88) scale(1.0846)" filter="url(#card-shadow)">
+    <rect x="0" y="0" width="260" height="205" rx="24" fill="#ffffff" />
+    <g fill="#5b2c83" transform="translate(20, 4)">
+      <path d="M28 30 H102 V48 H76 V106 C76 120 84 127 97 127 C102 127 107 126 111 123 V143 C105 146 97 147 88 147 C64 147 54 131 54 107 V48 H28 Z" />
+      <path d="M118 63 H139 V80 C144 68 154 61 167 61 C170 61 172 61 175 62 V82 C171 81 167 81 164 81 C149 81 140 91 140 108 V145 H118 Z" />
+      <rect x="181" y="63" width="22" height="82" rx="3" />
+      <circle cx="192" cy="41" r="12.5" />
     </g>
-    <text x="110" y="174" text-anchor="middle" fill="#5e4b73" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.4">TALENT · RECRUITMENT · INNOVATION</text>
+    <text x="130" y="180" text-anchor="middle" fill="#4a276b" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="10.2" font-weight="700" letter-spacing="1.05">TALENT · RECRUITMENT · INNOVATION</text>
   </g>
 
   <!-- Encabezado y nombre -->
@@ -248,7 +249,7 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "grid3x2"
     ${teamValuesSvg}
     <text x="${cx}" y="${baseY + 148}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="700" font-size="42" fill="#38bdf8">${escapeXml(displayName)}</text>
 
-    <text x="${cx}" y="${layout.footerY}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="600" font-size="34" fill="#e8eaf8">TRI DIGITAL   ·   17 de diciembre de 2026   ·   Una misión. Un equipo.</text>
+    <text x="${cx}" y="${layout.footerY}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', sans-serif" font-weight="600" font-size="34" fill="#e8eaf8">TRI DIGITAL   ·   18 de diciembre de 2026   ·   Una misión. Un equipo.</text>
   </g>
 </svg>`;
 }

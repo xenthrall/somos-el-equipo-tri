@@ -12,15 +12,6 @@ export const TEAM_VALUES = [
 ];
 
 export const LAYOUTS = {
-  grid3x2: {
-    id: "grid3x2",
-    label: "3×2 Grande (HD)",
-    width: 2400,
-    height: 2240,
-    polaroidsStartY: 1035,
-    bottomSectionY: 1895,
-    footerY: 2135,
-  },
   strip6x1: {
     id: "strip6x1",
     label: "6×1 Clásico",
@@ -30,13 +21,22 @@ export const LAYOUTS = {
     bottomSectionY: 1560,
     footerY: 1810,
   },
+  grid3x2: {
+    id: "grid3x2",
+    label: "3×2 Grande (HD)",
+    width: 2400,
+    height: 2540,
+    polaroidsStartY: 1040,
+    bottomSectionY: 2205,
+    footerY: 2440,
+  },
 };
 
 const ANGLES_6X1 = [-0.042, 0.03, -0.024, 0.032, -0.034, 0.026];
 const ANGLES_3X2 = [-0.022, 0.014, -0.018, 0.018, -0.015, 0.022];
 
 export function getLayoutConfig(layoutId) {
-  return LAYOUTS[layoutId] || LAYOUTS.grid3x2;
+  return LAYOUTS[layoutId] || LAYOUTS.strip6x1;
 }
 
 export function encodeAssetPath(src) {
@@ -58,15 +58,15 @@ export function loadImageElement(src) {
 
 export function loadTriLogoImage() {
   const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 190" width="220" height="190">
-      <rect x="0" y="0" width="220" height="190" rx="22" fill="#ffffff"/>
-      <g fill="#5b2c83">
-        <path d="M28 32 H102 V50 H76 V108 C76 122 84 129 97 129 C102 129 107 128 111 125 V145 C105 148 97 149 88 149 C64 149 54 133 54 109 V50 H28 Z"/>
-        <path d="M118 65 H139 V82 C144 70 154 63 167 63 C170 63 172 63 175 64 V84 C171 83 167 83 164 83 C149 83 140 93 140 110 V147 H118 Z"/>
-        <rect x="181" y="65" width="22" height="82" rx="3"/>
-        <circle cx="192" cy="43" r="12.5"/>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 205" width="260" height="205">
+      <rect x="0" y="0" width="260" height="205" rx="24" fill="#ffffff"/>
+      <g fill="#5b2c83" transform="translate(20, 4)">
+        <path d="M28 30 H102 V48 H76 V106 C76 120 84 127 97 127 C102 127 107 126 111 123 V143 C105 146 97 147 88 147 C64 147 54 131 54 107 V48 H28 Z"/>
+        <path d="M118 63 H139 V80 C144 68 154 61 167 61 C170 61 172 61 175 62 V82 C171 81 167 81 164 81 C149 81 140 91 140 108 V145 H118 Z"/>
+        <rect x="181" y="63" width="22" height="82" rx="3"/>
+        <circle cx="192" cy="41" r="12.5"/>
       </g>
-      <text x="110" y="174" text-anchor="middle" fill="#5e4b73" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.4">TALENT · RECRUITMENT · INNOVATION</text>
+      <text x="130" y="180" text-anchor="middle" fill="#4a276b" font-family="Arial, Helvetica, sans-serif" font-size="10.2" font-weight="700" letter-spacing="1.05">TALENT · RECRUITMENT · INNOVATION</text>
     </svg>
   `.trim();
   return loadImageElement("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
@@ -80,10 +80,10 @@ export function computePolaroidSlots(count, layoutId) {
   if (layoutId === "grid3x2") {
     const cols = Math.min(3, safeCount);
     const rows = Math.ceil(safeCount / 3);
-    const frameW = 668;
-    const frameH = 382;
-    const gapX = 34;
-    const gapY = 30;
+    const frameW = 550;
+    const frameH = 528;
+    const gapX = 46;
+    const gapY = 34;
     const startY = 1045;
     const slots = [];
 
@@ -102,9 +102,9 @@ export function computePolaroidSlots(count, layoutId) {
         centerY,
         frameW,
         frameH,
-        padSide: 14,
-        padTop: 14,
-        padBottom: 32,
+        padSide: 16,
+        padTop: 16,
+        padBottom: 38,
         angle: ANGLES_3X2[i % ANGLES_3X2.length],
         x: centerX - frameW / 2,
         y: centerY - frameH / 2,
@@ -293,11 +293,11 @@ function drawGoldenFrame(ctx, height) {
 function drawHeaderAndName(ctx, name, logoImage) {
   const cx = POSTER_WIDTH / 2;
 
-  // White rounded Tri badge
-  const logoW = 240;
-  const logoH = 208;
+  // White rounded Tri badge (extra horizontal & bottom breathing room for tagline)
+  const logoW = 282;
+  const logoH = 222;
   const logoX = cx - logoW / 2;
-  const logoY = 96;
+  const logoY = 88;
 
   ctx.save();
   ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
@@ -464,8 +464,9 @@ function drawPolaroids(ctx, photos, layoutId) {
       ctx.beginPath();
       ctx.rect(photoX, photoY, photoW, photoH);
       ctx.clip();
-      // 0.62 bias centers people nicely in outdoor vertical group shots
-      drawCrispCoverImage(ctx, photos[i].img, photoX, photoY, photoW, photoH, 0.62);
+      // Centered framing in 3x2 so full bodies & faces stay cleanly visible
+      const bias = layoutId === "grid3x2" ? 0.5 : 0.56;
+      drawCrispCoverImage(ctx, photos[i].img, photoX, photoY, photoW, photoH, bias);
       ctx.restore();
     } else {
       const phGrad = ctx.createLinearGradient(photoX, photoY, photoX, photoY + photoH);
@@ -539,14 +540,14 @@ function drawBottomSection(ctx, name, layout) {
   ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
   ctx.shadowBlur = 14;
   ctx.fillText(
-    "TRI DIGITAL   ·   17 de diciembre de 2026   ·   Una misión. Un equipo.",
+    "TRI DIGITAL   ·   18 de diciembre de 2026   ·   Una misión. Un equipo.",
     cx,
     layout.footerY
   );
   ctx.restore();
 }
 
-export function renderPoster(canvas, { name, photos, bgImage, logoImage, layoutId = "grid3x2" }) {
+export function renderPoster(canvas, { name, photos, bgImage, logoImage, layoutId = "strip6x1" }) {
   const layout = getLayoutConfig(layoutId);
   if (canvas.width !== layout.width || canvas.height !== layout.height) {
     canvas.width = layout.width;

@@ -1,24 +1,24 @@
 import React from "react";
 
-export function TriLogo({ width = 84, height = 72 }) {
+export function TriLogo({ width = 104, height = 82 }) {
   return (
-    <svg viewBox="0 0 220 190" width={width} height={height} role="img" aria-label="Logo Tri">
-      <rect x="0" y="0" width="220" height="190" rx="22" fill="#ffffff" />
-      <g fill="#5b2c83">
-        <path d="M28 32 H102 V50 H76 V108 C76 122 84 129 97 129 C102 129 107 128 111 125 V145 C105 148 97 149 88 149 C64 149 54 133 54 109 V50 H28 Z" />
-        <path d="M118 65 H139 V82 C144 70 154 63 167 63 C170 63 172 63 175 64 V84 C171 83 167 83 164 83 C149 83 140 93 140 110 V147 H118 Z" />
-        <rect x="181" y="65" width="22" height="82" rx="3" />
-        <circle cx="192" cy="43" r="12.5" />
+    <svg viewBox="0 0 260 205" width={width} height={height} role="img" aria-label="Logo Tri">
+      <rect x="0" y="0" width="260" height="205" rx="24" fill="#ffffff" />
+      <g fill="#5b2c83" transform="translate(20, 4)">
+        <path d="M28 30 H102 V48 H76 V106 C76 120 84 127 97 127 C102 127 107 126 111 123 V143 C105 146 97 147 88 147 C64 147 54 131 54 107 V48 H28 Z" />
+        <path d="M118 63 H139 V80 C144 68 154 61 167 61 C170 61 172 61 175 62 V82 C171 81 167 81 164 81 C149 81 140 91 140 108 V145 H118 Z" />
+        <rect x="181" y="63" width="22" height="82" rx="3" />
+        <circle cx="192" cy="41" r="12.5" />
       </g>
       <text
-        x="110"
-        y="174"
+        x="130"
+        y="180"
         textAnchor="middle"
-        fill="#5e4b73"
+        fill="#4a276b"
         fontFamily="Plus Jakarta Sans, Arial, sans-serif"
-        fontSize="10.5"
+        fontSize="10.2"
         fontWeight="700"
-        letterSpacing="1.4"
+        letterSpacing="1.05"
       >
         TALENT · RECRUITMENT · INNOVATION
       </text>

@@ -65,7 +65,7 @@ export default function App() {
   const [step, setStep] = useState(initialQueryName ? "card" : "welcome");
   const [nameInput, setNameInput] = useState(initialQueryName);
   const [name, setName] = useState(initialQueryName);
-  const [layoutId, setLayoutId] = useState("grid3x2");
+  const [layoutId, setLayoutId] = useState("strip6x1");
   const [formError, setFormError] = useState("");
   const [allPhotos, setAllPhotos] = useState([]);
   const [selectedIndices, setSelectedIndices] = useState([]);
@@ -254,7 +254,7 @@ export default function App() {
         <main className="welcome-view">
           <section className="welcome-card">
             <div className="tri-badge">
-              <TriLogo width={84} height={72} />
+              <TriLogo width={104} height={82} />
             </div>
 
             <p className="eyebrow">
@@ -306,19 +306,19 @@ export default function App() {
               <div className="layout-toggle" role="group" aria-label="Diseño de fotos">
                 <button
                   type="button"
-                  className={`toggle-pill ${layoutId === "grid3x2" ? "active" : ""}`}
-                  onClick={() => setLayoutId("grid3x2")}
-                >
-                  <LayoutGrid size={15} />
-                  <span>{LAYOUTS.grid3x2.label}</span>
-                </button>
-                <button
-                  type="button"
                   className={`toggle-pill ${layoutId === "strip6x1" ? "active" : ""}`}
                   onClick={() => setLayoutId("strip6x1")}
                 >
                   <Rows3 size={15} />
                   <span>{LAYOUTS.strip6x1.label}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`toggle-pill ${layoutId === "grid3x2" ? "active" : ""}`}
+                  onClick={() => setLayoutId("grid3x2")}
+                >
+                  <LayoutGrid size={15} />
+                  <span>{LAYOUTS.grid3x2.label}</span>
                 </button>
               </div>
 
