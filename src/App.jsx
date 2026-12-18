@@ -13,7 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 import PHOTO_LIST from "virtual:tri-photos";
-import bgPixelUrl from "./assets/bg-navidad-pixel.jpg";
+import bgPixelUrl from "./assets/bg-navidad-pixel.webp";
 import { TriLogo } from "./components/TriLogo";
 import { PhotoPickerModal } from "./components/PhotoPickerModal";
 import {
@@ -77,9 +77,11 @@ export default function App() {
   const [name, setName] = useState(initialQueryName);
   const [layoutId, setLayoutId] = useState("strip6x1");
   const [formError, setFormError] = useState("");
-  const [allPhotos, setAllPhotos] = useState([]);
-  const [selectedIndices, setSelectedIndices] = useState([]);
-  const [assetsReady, setAssetsReady] = useState(false);
+  const [selectedIndices, setSelectedIndices] = useState(() =>
+    pickRandomIndices(PHOTO_LIST.length, MAX_POLAROIDS)
+  );
+  const [baseAssetsReady, setBaseAssetsReady] = useState(false);
+  const [loadedMap, setLoadedMap] = useState({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [exportingSvg, setExportingSvg] = useState(false);
   const [toast, setToast] = useState("");
@@ -87,11 +89,14 @@ export default function App() {
   const canvasRef = useRef(null);
   const bgImageRef = useRef(null);
   const logoImageRef = useRef(null);
+  const loadedMapRef = useRef({});
   const hitboxesRef = useRef([]);
   const posterSizeRef = useRef({ width: 2400, height: 1920 });
   const toastTimerRef = useRef(null);
 
   const activeLayout = useMemo(() => getLayoutConfig(layoutId), [layoutId]);
+  const maxPhotosForLayout = activeLayout.maxPhotos || MAX_POLAROIDS;
+  const canChangePhotos = PHOTO_LIST.length > maxPhotosForLayout;
   const scatteredNames = useMemo(() => getScatteredWelcomeNames(COMPANEROS), []);
   const randomPlaceholder = useMemo(
     () => FUN_PLACEHOLDERS[Math.floor(Math.random() * FUN_PLACEHOLDERS.length)],
@@ -104,39 +109,79 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(""), 2800);
   }, []);
 
-  // Load pixel-art background, Tri SVG logo, fonts, and all photos from fotos/
+  // Load only lightweight base assets (WebP background, inline SVG logo, fonts) upfront
   useEffect(() => {
     let cancelled = false;
-    async function loadAssets() {
-      const [bgImg, logoImg, loadedPhotos] = await Promise.all([
+    async function loadBaseAssets() {
+      const [bgImg, logoImg] = await Promise.all([
         loadImageElement(bgPixelUrl),
         loadTriLogoImage(),
-        Promise.all(
-          PHOTO_LIST.map(async (src) => {
-            const img = await loadImageElement(encodeAssetPath(src));
-            return img ? { src, img } : null;
-          })
-        ),
         document.fonts ? document.fonts.ready : Promise.resolve(),
       ]);
 
       if (cancelled) return;
       bgImageRef.current = bgImg;
       logoImageRef.current = logoImg;
-      const validPhotos = loadedPhotos.filter(Boolean);
-      setAllPhotos(validPhotos);
-      setSelectedIndices(pickRandomIndices(validPhotos.length, MAX_POLAROIDS));
-      setAssetsReady(true);
+      setBaseAssetsReady(true);
     }
-    loadAssets();
+    loadBaseAssets();
     return () => {
       cancelled = true;
     };
   }, []);
 
+  // Lazy-load ONLY the photos currently visible in the poster once the user enters card view
+  const visibleIndices = useMemo(
+    () => selectedIndices.slice(0, maxPhotosForLayout),
+    [selectedIndices, maxPhotosForLayout]
+  );
+
+  useEffect(() => {
+    if (step !== "card") return;
+    let cancelled = false;
+
+    const missing = visibleIndices
+      .map((idx) => PHOTO_LIST[idx])
+      .filter((item) => item && !loadedMapRef.current[item.src]);
+
+    if (missing.length === 0) return;
+
+    Promise.all(
+      missing.map(async (item) => {
+        const img = await loadImageElement(encodeAssetPath(item.src));
+        return img ? { src: item.src, img } : null;
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      let changed = false;
+      const nextMap = { ...loadedMapRef.current };
+      for (const entry of results) {
+        if (entry) {
+          nextMap[entry.src] = entry.img;
+          changed = true;
+        }
+      }
+      if (changed) {
+        loadedMapRef.current = nextMap;
+        setLoadedMap(nextMap);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [step, visibleIndices]);
+
   const selectedPhotos = useMemo(
-    () => selectedIndices.map((idx) => allPhotos[idx]).filter(Boolean),
-    [allPhotos, selectedIndices]
+    () =>
+      visibleIndices
+        .map((idx) => {
+          const item = PHOTO_LIST[idx];
+          if (!item) return null;
+          return { ...item, img: loadedMap[item.src] || null };
+        })
+        .filter(Boolean),
+    [visibleIndices, loadedMap]
   );
 
   // Sync URL query param smoothly
@@ -152,9 +197,9 @@ export default function App() {
     }
   }, [name, step]);
 
-  // Render Ultra-HD poster whenever name, photos, layout, or assets update
+  // Render Ultra-HD poster whenever name, photos, layout, or base assets update
   useEffect(() => {
-    if (step !== "card" || !canvasRef.current || !assetsReady) return;
+    if (step !== "card" || !canvasRef.current || !baseAssetsReady) return;
     const result = renderPoster(canvasRef.current, {
       name,
       photos: selectedPhotos,
@@ -164,7 +209,7 @@ export default function App() {
     });
     hitboxesRef.current = result.hitboxes;
     posterSizeRef.current = { width: result.width, height: result.height };
-  }, [step, name, selectedPhotos, assetsReady, layoutId]);
+  }, [step, name, selectedPhotos, baseAssetsReady, layoutId]);
 
   const handleSubmitName = (e) => {
     e.preventDefault();
@@ -180,13 +225,10 @@ export default function App() {
   };
 
   const handleShuffle = () => {
-    if (allPhotos.length <= 1) return;
-    setSelectedIndices(pickRandomIndices(allPhotos.length, MAX_POLAROIDS));
+    if (PHOTO_LIST.length <= 1) return;
+    setSelectedIndices(pickRandomIndices(PHOTO_LIST.length, MAX_POLAROIDS));
     showToast("Fotos actualizadas ✨");
   };
-
-  const maxPhotosForLayout = activeLayout.maxPhotos || MAX_POLAROIDS;
-  const canChangePhotos = allPhotos.length > maxPhotosForLayout;
 
   const handleCanvasClick = (e) => {
     if (!canChangePhotos || !canvasRef.current) return;
@@ -202,14 +244,14 @@ export default function App() {
     setSelectedIndices((prev) => {
       if (maxPhotosForLayout === 1) {
         const currentIdx = prev[0] ?? 0;
-        const nextFirst = (currentIdx + 1) % allPhotos.length;
+        const nextFirst = (currentIdx + 1) % PHOTO_LIST.length;
         const rest = prev.filter((idx) => idx !== nextFirst);
-        return [nextFirst, ...rest].slice(0, Math.min(MAX_POLAROIDS, allPhotos.length));
+        return [nextFirst, ...rest].slice(0, Math.min(MAX_POLAROIDS, PHOTO_LIST.length));
       }
       const currentIdx = prev[hit.slot];
       const used = new Set(prev);
-      for (let offset = 1; offset <= allPhotos.length; offset++) {
-        const candidate = (currentIdx + offset) % allPhotos.length;
+      for (let offset = 1; offset <= PHOTO_LIST.length; offset++) {
+        const candidate = (currentIdx + offset) % PHOTO_LIST.length;
         if (!used.has(candidate)) {
           const next = [...prev];
           next[hit.slot] = candidate;
@@ -275,11 +317,11 @@ export default function App() {
     if (maxPhotosForLayout === 1) {
       const chosen = picked[0];
       const others = selectedIndices.filter((idx) => idx !== chosen);
-      const fill = Array.from({ length: allPhotos.length }, (_, i) => i).filter(
+      const fill = Array.from({ length: PHOTO_LIST.length }, (_, i) => i).filter(
         (i) => i !== chosen && !others.includes(i)
       );
       setSelectedIndices(
-        [chosen, ...others, ...fill].slice(0, Math.min(MAX_POLAROIDS, allPhotos.length))
+        [chosen, ...others, ...fill].slice(0, Math.min(MAX_POLAROIDS, PHOTO_LIST.length))
       );
       showToast("Foto seleccionada ✨");
     } else {
@@ -484,8 +526,8 @@ export default function App() {
                   <Images size={18} />
                   <span>
                     {maxPhotosForLayout === 1
-                      ? `Elegir foto (${allPhotos.length})`
-                      : `Elegir fotos (${allPhotos.length})`}
+                      ? `Elegir foto (${PHOTO_LIST.length})`
+                      : `Elegir fotos (${PHOTO_LIST.length})`}
                   </span>
                 </button>
 
@@ -506,7 +548,7 @@ export default function App() {
 
       {pickerOpen && (
         <PhotoPickerModal
-          allPhotos={allPhotos}
+          allPhotos={PHOTO_LIST}
           selectedIndices={selectedIndices}
           maxSelect={maxPhotosForLayout}
           onApply={handleApplyPickedPhotos}

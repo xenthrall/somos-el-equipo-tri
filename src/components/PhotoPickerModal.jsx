@@ -77,7 +77,12 @@ export function PhotoPickerModal({
                 className={`photo-tile ${isSelected ? "selected" : ""}`}
                 onClick={() => toggleIndex(idx)}
               >
-                <img src={encodeAssetPath(photo.src)} alt={`Foto ${idx + 1}`} loading="lazy" />
+                <img
+                  src={encodeAssetPath(photo.thumb || photo.src)}
+                  alt={`Foto ${idx + 1}`}
+                  loading="lazy"
+                  decoding="async"
+                />
                 {isSelected && (
                   <span className="photo-badge">
                     <Check size={12} /> {limit === 1 ? "Elegida" : order + 1}
