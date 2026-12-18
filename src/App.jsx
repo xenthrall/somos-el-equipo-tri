@@ -28,6 +28,14 @@ import {
 import { buildStandaloneSvg } from "./utils/svgExporter";
 import { COMPANEROS, getScatteredWelcomeNames } from "./utils/teamNames";
 
+const FUN_PLACEHOLDERS = [
+  "¿Cómo te llamas? Ej. Papá Noel Jr. 🎅",
+  "¿Cómo te llamas? Ej. El Grinch buena onda 🎄",
+  "¿Cómo te llamas? Ej. Rodolfo el del café ☕",
+  "¿Cómo te llamas? Ej. CEO de los buñuelos 🎄",
+  "¿Cómo te llamas? Ej. Experto en natilla y deploys ✨",
+];
+
 function sanitizeFilename(name) {
   return (
     (name || "equipo-tri")
@@ -85,6 +93,10 @@ export default function App() {
 
   const activeLayout = useMemo(() => getLayoutConfig(layoutId), [layoutId]);
   const scatteredNames = useMemo(() => getScatteredWelcomeNames(COMPANEROS), []);
+  const randomPlaceholder = useMemo(
+    () => FUN_PLACEHOLDERS[Math.floor(Math.random() * FUN_PLACEHOLDERS.length)],
+    []
+  );
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -345,19 +357,13 @@ export default function App() {
                 <input
                   id="welcome-name-input"
                   type="text"
-                  list="companeros-list"
                   maxLength={40}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="¿Cómo te llamas? Ej. Sofía Martínez ✨"
-                  autoComplete="name"
+                  placeholder={randomPlaceholder}
+                  autoComplete="off"
                   autoFocus
                 />
-                <datalist id="companeros-list">
-                  {COMPANEROS.map((person) => (
-                    <option key={person} value={person} />
-                  ))}
-                </datalist>
               </div>
               <button type="submit" className="btn btn-primary btn-lg">
                 <Sparkles size={18} />
