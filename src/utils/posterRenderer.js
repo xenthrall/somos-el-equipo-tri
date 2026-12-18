@@ -269,29 +269,88 @@ function drawSpacedText(ctx, text, centerX, y, letterSpacing) {
   }
 }
 
-function drawBackground(ctx, bgImage, height) {
+/**
+ * Draws the 16:9 pixel-art Christmas landscape full-width across any poster height
+ * by anchoring the starry sky + crescent moon at the top and the mountains +
+ * Christmas tree + snowy village at the bottom, joined by a seamless royal-indigo
+ * night sky bridge. Exported so the SVG exporter uses the exact same composition.
+ */
+export function drawBackground(ctx, bgImage, height) {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, "#050731");
+  skyGrad.addColorStop(0.32, "#0a0c44");
+  skyGrad.addColorStop(0.65, "#0c0e48");
+  skyGrad.addColorStop(1, "#090a36");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, POSTER_WIDTH, height);
+
   if (bgImage) {
-    drawCrispCoverImage(ctx, bgImage, 0, 0, POSTER_WIDTH, height, 0.5);
-  } else {
-    const fallback = ctx.createLinearGradient(0, 0, 0, height);
-    fallback.addColorStop(0, "#0b0b29");
-    fallback.addColorStop(0.5, "#171447");
-    fallback.addColorStop(1, "#121036");
-    ctx.fillStyle = fallback;
-    ctx.fillRect(0, 0, POSTER_WIDTH, height);
+    const imgW = bgImage.naturalWidth || bgImage.width;
+    const imgH = bgImage.naturalHeight || bgImage.height;
+    const scale = POSTER_WIDTH / imgW;
+    const fullScaledH = imgH * scale;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+
+    if (fullScaledH >= height) {
+      drawCrispCoverImage(ctx, bgImage, 0, 0, POSTER_WIDTH, height, 0.5);
+    } else {
+      // Split at 33.5% height (clean sky band between upper clouds/moon and lower mountain peaks)
+      const splitRatio = 0.335;
+      const srcSplitY = Math.round(imgH * splitRatio);
+      const topDestH = Math.round(srcSplitY * scale);
+      const bottomSrcH = imgH - srcSplitY;
+      const bottomDestH = Math.round(bottomSrcH * scale);
+      const bottomDestY = height - bottomDestH;
+
+      // Top starry sky + crescent moon + upper clouds
+      ctx.drawImage(bgImage, 0, 0, imgW, srcSplitY, 0, 0, POSTER_WIDTH, topDestH);
+
+      // Bottom mountains + glowing Christmas tree + snowy village
+      ctx.drawImage(
+        bgImage,
+        0,
+        srcSplitY,
+        imgW,
+        bottomSrcH,
+        0,
+        bottomDestY,
+        POSTER_WIDTH,
+        bottomDestH
+      );
+
+      // Soft feathered transitions into the middle royal-indigo sky bridge
+      const topFeather = ctx.createLinearGradient(0, topDestH - 110, 0, topDestH + 20);
+      topFeather.addColorStop(0, "rgba(10, 12, 68, 0)");
+      topFeather.addColorStop(1, "rgba(10, 12, 68, 1)");
+      ctx.fillStyle = topFeather;
+      ctx.fillRect(0, topDestH - 110, POSTER_WIDTH, 130);
+
+      const bottomFeather = ctx.createLinearGradient(0, bottomDestY - 20, 0, bottomDestY + 115);
+      bottomFeather.addColorStop(0, "rgba(11, 13, 69, 1)");
+      bottomFeather.addColorStop(1, "rgba(11, 13, 69, 0)");
+      ctx.fillStyle = bottomFeather;
+      ctx.fillRect(0, bottomDestY - 20, POSTER_WIDTH, 135);
+    }
+    ctx.restore();
   }
 
+  // Atmospheric veil: keeps moon & tree luminous while ensuring crisp legibility over the bright snow
   const veil = ctx.createLinearGradient(0, 0, 0, height);
-  veil.addColorStop(0, "rgba(11, 10, 38, 0.42)");
-  veil.addColorStop(0.45, "rgba(18, 15, 56, 0.52)");
-  veil.addColorStop(0.76, "rgba(18, 15, 56, 0.48)");
-  veil.addColorStop(1, "rgba(10, 9, 34, 0.74)");
+  veil.addColorStop(0, "rgba(6, 7, 34, 0.18)");
+  veil.addColorStop(0.28, "rgba(9, 10, 44, 0.24)");
+  veil.addColorStop(0.62, "rgba(10, 11, 46, 0.34)");
+  veil.addColorStop(0.82, "rgba(8, 9, 36, 0.68)");
+  veil.addColorStop(1, "rgba(7, 8, 30, 0.84)");
   ctx.fillStyle = veil;
   ctx.fillRect(0, 0, POSTER_WIDTH, height);
 
-  const glow = ctx.createRadialGradient(POSTER_WIDTH / 2, 640, 90, POSTER_WIDTH / 2, 640, 920);
-  glow.addColorStop(0, "rgba(106, 78, 198, 0.16)");
-  glow.addColorStop(1, "rgba(16, 14, 48, 0)");
+  // Soft center radial glow behind the main header & name
+  const glow = ctx.createRadialGradient(POSTER_WIDTH / 2, 560, 80, POSTER_WIDTH / 2, 560, 940);
+  glow.addColorStop(0, "rgba(96, 78, 196, 0.16)");
+  glow.addColorStop(1, "rgba(10, 11, 46, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, POSTER_WIDTH, height);
 }

@@ -4,6 +4,7 @@ import {
   PHRASE,
   POSTER_WIDTH,
   computePolaroidSlots,
+  drawBackground,
   getLayoutConfig,
 } from "./posterRenderer";
 import { buildPosterTeamList, layoutTeamNamesForPoster } from "./teamNames";
@@ -64,6 +65,15 @@ function imageToCroppedDataUrl(img, targetW, targetH, verticalBias = 0.62, quali
   return c.toDataURL("image/jpeg", quality);
 }
 
+function buildPanoramicBgDataUrl(bgImage, W, H, quality = 0.9) {
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d");
+  drawBackground(ctx, bgImage, H);
+  return c.toDataURL("image/jpeg", quality);
+}
+
 export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1" }) {
   const layout = getLayoutConfig(layoutId);
   const teamItems = buildPosterTeamList();
@@ -79,7 +89,7 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
     nameFontSize = Math.max(70, Math.round(126 * (22 / displayName.length)));
   }
 
-  const bgDataUrl = bgImage ? imageToCroppedDataUrl(bgImage, W, H, 0.5, 0.9) : "";
+  const bgDataUrl = buildPanoramicBgDataUrl(bgImage, W, H, 0.9);
 
   // Colorful underlined phrase elements
   const chars = Array.from(PHRASE);
@@ -221,12 +231,6 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
     <style>
       @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&amp;family=Playfair+Display:ital,wght@0,700;1,700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap');
     </style>
-    <linearGradient id="bg-veil" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0b0a26" stop-opacity="0.42" />
-      <stop offset="45%" stop-color="#120f38" stop-opacity="0.52" />
-      <stop offset="76%" stop-color="#120f38" stop-opacity="0.48" />
-      <stop offset="100%" stop-color="#0a0922" stop-opacity="0.74" />
-    </linearGradient>
     <linearGradient id="footer-divider" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#ebd082" stop-opacity="0" />
       <stop offset="50%" stop-color="#ebd082" stop-opacity="0.35" />
@@ -241,10 +245,9 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
     ${polaroidClips.join("\n    ")}
   </defs>
 
-  <!-- Fondo pixel-art navideño -->
-  <rect width="${W}" height="${H}" fill="#0e0d30" />
-  ${bgDataUrl ? `<image href="${bgDataUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" />` : ""}
-  <rect width="${W}" height="${H}" fill="url(#bg-veil)" />
+  <!-- Fondo pixel-art navideño (composición panorámica completa con velo) -->
+  <rect width="${W}" height="${H}" fill="#080a36" />
+  ${bgDataUrl ? `<image href="${bgDataUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none" />` : ""}
 
   <!-- Marco dorado doble y estrellas de esquina -->
   <rect x="${outer}" y="${outer}" width="${W - outer * 2}" height="${H - outer * 2}" fill="none" stroke="#ebd082" stroke-opacity="0.85" stroke-width="3.5" />
