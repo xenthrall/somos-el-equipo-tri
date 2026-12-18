@@ -15,6 +15,7 @@ export const LAYOUTS = {
   strip6x1: {
     id: "strip6x1",
     label: "6×1 Clásico",
+    maxPhotos: 6,
     width: 2400,
     height: 1920,
     polaroidsStartY: 1035,
@@ -24,11 +25,22 @@ export const LAYOUTS = {
   grid3x2: {
     id: "grid3x2",
     label: "3×2 Grande (HD)",
+    maxPhotos: 6,
     width: 2400,
     height: 2540,
     polaroidsStartY: 1040,
     bottomSectionY: 2205,
     footerY: 2440,
+  },
+  single1x1: {
+    id: "single1x1",
+    label: "1 Foto",
+    maxPhotos: 1,
+    width: 2400,
+    height: 2450,
+    polaroidsStartY: 1045,
+    bottomSectionY: 2120,
+    footerY: 2358,
   },
 };
 
@@ -77,6 +89,30 @@ export function loadTriLogoImage() {
  */
 export function computePolaroidSlots(count, layoutId) {
   const safeCount = Math.max(1, count);
+  if (layoutId === "single1x1") {
+    const frameW = 810;
+    const frameH = 985;
+    const centerX = POSTER_WIDTH / 2;
+    const centerY = 1545;
+    return [
+      {
+        slot: 0,
+        centerX,
+        centerY,
+        frameW,
+        frameH,
+        padSide: 24,
+        padTop: 24,
+        padBottom: 62,
+        angle: -0.014,
+        x: centerX - frameW / 2,
+        y: centerY - frameH / 2,
+        w: frameW,
+        h: frameH,
+      },
+    ];
+  }
+
   if (layoutId === "grid3x2") {
     const cols = Math.min(3, safeCount);
     const rows = Math.ceil(safeCount / 3);
@@ -435,9 +471,27 @@ function drawColorfulPhrase(ctx) {
 }
 
 function drawPolaroids(ctx, photos, layoutId) {
+  const layout = getLayoutConfig(layoutId);
   const hasPhotos = photos.length > 0;
-  const count = hasPhotos ? photos.length : MAX_POLAROIDS;
+  const count = hasPhotos
+    ? Math.min(photos.length, layout.maxPhotos || MAX_POLAROIDS)
+    : layout.maxPhotos || MAX_POLAROIDS;
   const slots = computePolaroidSlots(count, layoutId);
+
+  // Subtle decorative golden sparkles flanking the centerpiece 1-photo polaroid
+  if (layoutId === "single1x1") {
+    const accents = [
+      [715, 1145, 22, 5.5, "#f7e2a0"],
+      [665, 1215, 12, 3.2, "rgba(247, 226, 160, 0.7)"],
+      [1685, 1170, 20, 5, "#f7e2a0"],
+      [1725, 1245, 11, 3, "rgba(244, 114, 182, 0.75)"],
+      [700, 1915, 16, 4.2, "rgba(56, 189, 248, 0.8)"],
+      [1705, 1930, 22, 5.5, "#f7e2a0"],
+    ];
+    for (const [sx, sy, outR, inR, col] of accents) {
+      drawFourPointStar(ctx, sx, sy, outR, inR, col);
+    }
+  }
 
   for (let i = 0; i < slots.length; i++) {
     const s = slots[i];
@@ -464,8 +518,8 @@ function drawPolaroids(ctx, photos, layoutId) {
       ctx.beginPath();
       ctx.rect(photoX, photoY, photoW, photoH);
       ctx.clip();
-      // Centered framing in 3x2 so full bodies & faces stay cleanly visible
-      const bias = layoutId === "grid3x2" ? 0.5 : 0.56;
+      // Centered framing in 3x2 and 1x1 so full bodies & faces stay cleanly visible
+      const bias = layoutId === "strip6x1" ? 0.56 : 0.5;
       drawCrispCoverImage(ctx, photos[i].img, photoX, photoY, photoW, photoH, bias);
       ctx.restore();
     } else {

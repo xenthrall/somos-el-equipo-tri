@@ -2,15 +2,25 @@ import React, { useState } from "react";
 import { Check, Shuffle, X } from "lucide-react";
 import { MAX_POLAROIDS, encodeAssetPath } from "../utils/posterRenderer";
 
-export function PhotoPickerModal({ allPhotos, selectedIndices, onApply, onClose }) {
-  const [draft, setDraft] = useState(selectedIndices);
+export function PhotoPickerModal({
+  allPhotos,
+  selectedIndices,
+  maxSelect = MAX_POLAROIDS,
+  onApply,
+  onClose,
+}) {
+  const limit = Math.min(maxSelect, allPhotos.length);
+  const [draft, setDraft] = useState(() => selectedIndices.slice(0, limit));
 
   const toggleIndex = (idx) => {
     setDraft((prev) => {
+      if (limit === 1) {
+        return [idx];
+      }
       if (prev.includes(idx)) {
         return prev.filter((item) => item !== idx);
       }
-      if (prev.length >= MAX_POLAROIDS) {
+      if (prev.length >= limit) {
         return [...prev.slice(1), idx];
       }
       return [...prev, idx];
@@ -23,17 +33,32 @@ export function PhotoPickerModal({ allPhotos, selectedIndices, onApply, onClose 
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    setDraft(pool.slice(0, Math.min(MAX_POLAROIDS, pool.length)));
+    setDraft(pool.slice(0, limit));
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Elegir fotos de la tarjeta">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Elegir fotos de la tarjeta"
+    >
       <div className="modal-panel">
         <header className="modal-header">
           <div>
-            <h2>Elige tus {Math.min(MAX_POLAROIDS, allPhotos.length)} fotos favoritas</h2>
+            <h2>
+              {limit === 1
+                ? "Elige tu foto favorita"
+                : `Elige tus ${limit} fotos favoritas`}
+            </h2>
             <p>
-              Seleccionadas: <strong>{draft.length}</strong> de {Math.min(MAX_POLAROIDS, allPhotos.length)}
+              {limit === 1 ? (
+                <>Haz clic en la foto que quieres destacar en tu póster</>
+              ) : (
+                <>
+                  Seleccionadas: <strong>{draft.length}</strong> de {limit}
+                </>
+              )}
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
@@ -55,7 +80,7 @@ export function PhotoPickerModal({ allPhotos, selectedIndices, onApply, onClose 
                 <img src={encodeAssetPath(photo.src)} alt={`Foto ${idx + 1}`} loading="lazy" />
                 {isSelected && (
                   <span className="photo-badge">
-                    <Check size={12} /> {order + 1}
+                    <Check size={12} /> {limit === 1 ? "Elegida" : order + 1}
                   </span>
                 )}
               </button>
@@ -78,7 +103,7 @@ export function PhotoPickerModal({ allPhotos, selectedIndices, onApply, onClose 
               disabled={draft.length === 0}
               onClick={() => onApply(draft)}
             >
-              Aplicar fotos
+              {limit === 1 ? "Aplicar foto" : "Aplicar fotos"}
             </button>
           </div>
         </footer>

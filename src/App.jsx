@@ -3,6 +3,7 @@ import confetti from "canvas-confetti";
 import {
   Download,
   FileCode2,
+  Image as ImageIcon,
   Images,
   LayoutGrid,
   Link2,
@@ -167,8 +168,11 @@ export default function App() {
     showToast("Fotos actualizadas ✨");
   };
 
+  const maxPhotosForLayout = activeLayout.maxPhotos || MAX_POLAROIDS;
+  const canChangePhotos = allPhotos.length > maxPhotosForLayout;
+
   const handleCanvasClick = (e) => {
-    if (allPhotos.length <= MAX_POLAROIDS || !canvasRef.current) return;
+    if (!canChangePhotos || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const x = ((e.clientX - rect.left) * activeLayout.width) / rect.width;
     const y = ((e.clientY - rect.top) * activeLayout.height) / rect.height;
@@ -179,6 +183,12 @@ export default function App() {
     if (!hit) return;
 
     setSelectedIndices((prev) => {
+      if (maxPhotosForLayout === 1) {
+        const currentIdx = prev[0] ?? 0;
+        const nextFirst = (currentIdx + 1) % allPhotos.length;
+        const rest = prev.filter((idx) => idx !== nextFirst);
+        return [nextFirst, ...rest].slice(0, Math.min(MAX_POLAROIDS, allPhotos.length));
+      }
       const currentIdx = prev[hit.slot];
       const used = new Set(prev);
       for (let offset = 1; offset <= allPhotos.length; offset++) {
@@ -244,7 +254,23 @@ export default function App() {
     }
   };
 
-  const hasExtraPhotos = allPhotos.length > MAX_POLAROIDS;
+  const handleApplyPickedPhotos = (picked) => {
+    if (maxPhotosForLayout === 1) {
+      const chosen = picked[0];
+      const others = selectedIndices.filter((idx) => idx !== chosen);
+      const fill = Array.from({ length: allPhotos.length }, (_, i) => i).filter(
+        (i) => i !== chosen && !others.includes(i)
+      );
+      setSelectedIndices(
+        [chosen, ...others, ...fill].slice(0, Math.min(MAX_POLAROIDS, allPhotos.length))
+      );
+      showToast("Foto seleccionada ✨");
+    } else {
+      setSelectedIndices(picked);
+      showToast("Fotos seleccionadas ✨");
+    }
+    setPickerOpen(false);
+  };
 
   return (
     <>
@@ -320,6 +346,14 @@ export default function App() {
                   <LayoutGrid size={15} />
                   <span>{LAYOUTS.grid3x2.label}</span>
                 </button>
+                <button
+                  type="button"
+                  className={`toggle-pill ${layoutId === "single1x1" ? "active" : ""}`}
+                  onClick={() => setLayoutId("single1x1")}
+                >
+                  <ImageIcon size={15} />
+                  <span>{LAYOUTS.single1x1.label}</span>
+                </button>
               </div>
 
               <div className="top-bar-edit">
@@ -346,14 +380,16 @@ export default function App() {
                 width={activeLayout.width}
                 height={activeLayout.height}
                 onClick={handleCanvasClick}
-                className={hasExtraPhotos ? "interactive" : ""}
+                className={canChangePhotos ? "interactive" : ""}
                 aria-label="Tarjeta personalizada Tri Conectados Navidad 2026"
               />
             </div>
 
-            {hasExtraPhotos && (
+            {canChangePhotos && (
               <p className="photo-hint">
-                Haz clic sobre cualquier foto de la tarjeta para cambiarla, o elige tus 6 favoritas.
+                {maxPhotosForLayout === 1
+                  ? "Haz clic sobre la foto para ver la siguiente, o elige tu favorita con «Elegir foto»."
+                  : "Haz clic sobre cualquier foto de la tarjeta para cambiarla, o elige tus 6 favoritas."}
               </p>
             )}
           </section>
@@ -374,7 +410,7 @@ export default function App() {
               <span>{exportingSvg ? "Generando SVG..." : "Descargar SVG (Vector)"}</span>
             </button>
 
-            {hasExtraPhotos && (
+            {canChangePhotos && (
               <>
                 <button
                   type="button"
@@ -382,12 +418,16 @@ export default function App() {
                   onClick={() => setPickerOpen(true)}
                 >
                   <Images size={18} />
-                  <span>Elegir fotos ({allPhotos.length})</span>
+                  <span>
+                    {maxPhotosForLayout === 1
+                      ? `Elegir foto (${allPhotos.length})`
+                      : `Elegir fotos (${allPhotos.length})`}
+                  </span>
                 </button>
 
                 <button type="button" className="btn btn-ghost" onClick={handleShuffle}>
                   <Shuffle size={18} />
-                  <span>Mezclar</span>
+                  <span>{maxPhotosForLayout === 1 ? "Otra foto" : "Mezclar"}</span>
                 </button>
               </>
             )}
@@ -404,11 +444,8 @@ export default function App() {
         <PhotoPickerModal
           allPhotos={allPhotos}
           selectedIndices={selectedIndices}
-          onApply={(nextIndices) => {
-            setSelectedIndices(nextIndices);
-            setPickerOpen(false);
-            showToast("Fotos seleccionadas ✨");
-          }}
+          maxSelect={maxPhotosForLayout}
+          onApply={handleApplyPickedPhotos}
           onClose={() => setPickerOpen(false)}
         />
       )}

@@ -120,10 +120,27 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
 
   // Polaroids
   const hasPhotos = photos.length > 0;
-  const count = hasPhotos ? photos.length : MAX_POLAROIDS;
+  const maxForLayout = layout.maxPhotos || MAX_POLAROIDS;
+  const count = hasPhotos ? Math.min(photos.length, maxForLayout) : maxForLayout;
   const slots = computePolaroidSlots(count, layoutId);
   const polaroidClips = [];
   const polaroidNodes = [];
+
+  if (layoutId === "single1x1") {
+    const accents = [
+      [715, 1145, 22, 5.5, "#f7e2a0", 1],
+      [665, 1215, 12, 3.2, "#f7e2a0", 0.7],
+      [1685, 1170, 20, 5, "#f7e2a0", 1],
+      [1725, 1245, 11, 3, "#f472b6", 0.75],
+      [700, 1915, 16, 4.2, "#38bdf8", 0.8],
+      [1705, 1930, 22, 5.5, "#f7e2a0", 1],
+    ];
+    for (const [sx, sy, outR, inR, col, op] of accents) {
+      polaroidNodes.push(
+        `<polygon points="${starPolygonPoints(sx, sy, outR, inR)}" fill="${col}" fill-opacity="${op}" />`
+      );
+    }
+  }
 
   for (let i = 0; i < slots.length; i++) {
     const s = slots[i];
@@ -140,7 +157,7 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
 
     let innerContent = "";
     if (hasPhotos && photos[i]?.img) {
-      const bias = layoutId === "grid3x2" ? 0.5 : 0.56;
+      const bias = layoutId === "strip6x1" ? 0.56 : 0.5;
       const photoDataUrl = imageToCroppedDataUrl(photos[i].img, photoW, photoH, bias, 0.92);
       innerContent = `<image href="${photoDataUrl}" x="${photoX}" y="${photoY}" width="${photoW}" height="${photoH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})" />`;
     } else {
