@@ -348,20 +348,28 @@ export default function App() {
               celebración de fin de año en Tri.
             </p>
 
-            <form className="name-form" onSubmit={handleSubmitName} noValidate>
-              <label htmlFor="welcome-name-input" className="sr-only">
+            <form
+              className="name-form"
+              onSubmit={handleSubmitName}
+              autoComplete="off"
+              noValidate
+            >
+              <label htmlFor="tri-teammate-field" className="sr-only">
                 Tu nombre
               </label>
               <div className="input-wrap">
                 <UserRound className="input-icon" size={18} />
                 <input
-                  id="welcome-name-input"
-                  type="text"
+                  id="tri-teammate-field"
+                  name="tri-teammate-field"
+                  type="search"
                   maxLength={40}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder={randomPlaceholder}
                   autoComplete="off"
+                  data-lpignore="true"
+                  data-form-type="other"
                   autoFocus
                 />
               </div>

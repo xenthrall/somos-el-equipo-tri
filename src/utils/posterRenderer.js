@@ -513,8 +513,8 @@ function drawPolaroids(ctx, photos, layoutId) {
       ctx.beginPath();
       ctx.rect(photoX, photoY, photoW, photoH);
       ctx.clip();
-      // Centered framing in 3x2 and 1x1 so full bodies & faces stay cleanly visible
-      const bias = layoutId === "strip6x1" ? 0.56 : 0.5;
+      // Prioritize the lower portion in 3x2 so full bodies & faces are cleanly visible instead of excess sky
+      const bias = layoutId === "grid3x2" ? 0.88 : 0.72;
       drawCrispCoverImage(ctx, photos[i].img, photoX, photoY, photoW, photoH, bias);
       ctx.restore();
     } else {

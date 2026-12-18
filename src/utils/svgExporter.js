@@ -159,7 +159,7 @@ export function buildStandaloneSvg({ name, photos, bgImage, layoutId = "strip6x1
 
     let innerContent = "";
     if (hasPhotos && photos[i]?.img) {
-      const bias = layoutId === "strip6x1" ? 0.56 : 0.5;
+      const bias = layoutId === "grid3x2" ? 0.88 : 0.72;
       const photoDataUrl = imageToCroppedDataUrl(photos[i].img, photoW, photoH, bias, 0.92);
       innerContent = `<image href="${photoDataUrl}" x="${photoX}" y="${photoY}" width="${photoW}" height="${photoH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})" />`;
     } else {
